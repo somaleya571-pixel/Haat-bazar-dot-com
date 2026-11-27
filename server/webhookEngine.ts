@@ -5,6 +5,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
+import { initializeApp, getApps } from 'firebase/app';
+import { getFirestore, collection, doc, onSnapshot } from 'firebase/firestore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -152,6 +154,9 @@ const sheet2OrdersLedger = new Map<string, {
 }>();
 
 const deliveryLogs: WebhookDeliveryLog[] = [];
+const lastDispatchedProductHash = new Map<string, string>();
+const lastDispatchedOrderHash = new Map<string, string>();
+let firestoreBridgeStarted = false;
 
 function getEnvPasscode(): string {
   return (process.env.OWNER_WEBHOOK_PASSCODE || '').trim();
@@ -381,9 +386,9 @@ function normalizeProductPayload(raw: any): ProductWebhookData {
     throw new Error('Invalid product payload: missing product id.');
   }
   const pricing = computeDiscountDetails(raw);
-  const primaryImage = sanitizeString(raw.image, 1000);
+  const primaryImage = sanitizeString(raw.image, 60000);
   const galleryList = Array.isArray(raw.images)
-    ? raw.images.map((u: unknown) => sanitizeString(u, 1000)).filter(Boolean)
+    ? raw.images.map((u: unknown) => sanitizeString(u, 60000)).filter(Boolean)
     : primaryImage
       ? [primaryImage]
       : [];
@@ -448,7 +453,7 @@ function normalizeOrderPayload(raw: any): OrderWebhookData {
       productId: sanitizeString(it.productId, 128),
       name: sanitizeString(it.name, 300),
       nameBn: sanitizeString(it.nameBn, 300),
-      image: sanitizeString(it.image, 1000),
+      image: sanitizeString(it.image, 60000),
       price: Math.max(0, sanitizeNumber(it.price, 0)),
       quantity: Math.max(1, sanitizeNumber(it.quantity, 1)),
     })),
@@ -492,8 +497,8 @@ function buildFlatSheetRow(
       stock: p.stock,
       unit: p.unit,
       expiryDate: p.expiryDate,
-      primaryImageUrl: p.image,
-      galleryImageUrls: Array.isArray(p.images) ? p.images.join(' | ') : p.image,
+      primaryImageUrl: (p.image || '').slice(0, 48000),
+      galleryImageUrls: (Array.isArray(p.images) ? p.images.join(' | ') : p.image || '').slice(0, 48000),
       supplierName: p.supplierName || '',
       isAvailable: p.isAvailable,
       isFlashSale: p.isFlashSale,
@@ -684,7 +689,267 @@ function recordDeliveryLog(log: WebhookDeliveryLog) {
   }
 }
 
+function computePayloadHash(obj: unknown): string {
+  return crypto.createHash('sha256').update(JSON.stringify(obj)).digest('hex');
+}
+
+async function routeAndDispatchProduct(
+  rawProduct: any,
+  eventType: string,
+  options: { force?: boolean; sendExternal?: boolean } = {}
+): Promise<WebhookDeliveryLog | null> {
+  const normalizedProduct = normalizeProductPayload(rawProduct);
+  const hash = computePayloadHash(normalizedProduct);
+  const previousHash = lastDispatchedProductHash.get(normalizedProduct.id);
+
+  if (!options.force && previousHash === hash) {
+    return null;
+  }
+
+  // Record hash synchronously before network I/O to deduplicate concurrent triggers
+  lastDispatchedProductHash.set(normalizedProduct.id, hash);
+
+  const envelope = buildSignedWebhookEnvelope(
+    eventType,
+    'SHEET_1_PRODUCTS',
+    normalizedProduct as unknown as Record<string, unknown>
+  );
+
+  sheet1ProductsLedger.set(normalizedProduct.id, {
+    eventId: envelope.eventId,
+    eventType,
+    syncedAt: envelope.timestamp,
+    data: normalizedProduct,
+  });
+
+  const shouldDeliver = options.sendExternal !== false && Boolean(runtimeConfig.webhookUrl);
+  const delivery = shouldDeliver
+    ? await deliverWebhookToTarget(envelope)
+    : { delivered: false, targetAction: 'staged_in_owner_backend' };
+
+  const logEntry: WebhookDeliveryLog = {
+    id: `log_${crypto.randomBytes(4).toString('hex')}`,
+    eventId: envelope.eventId,
+    eventType,
+    route: 'SHEET_1_PRODUCTS',
+    targetSheet: `Sheet 1 (${runtimeConfig.sheet1Name})`,
+    recordId: normalizedProduct.id,
+    summary: `${normalizedProduct.nameBn || normalizedProduct.name} • ৳${normalizedProduct.effectivePrice} (${normalizedProduct.discountPercentage}% off) • ${normalizedProduct.images.length} img(s)`,
+    timestamp: envelope.timestamp,
+    status: shouldDeliver
+      ? delivery.delivered
+        ? 'delivered'
+        : 'failed'
+      : 'staged_only',
+    httpStatus: delivery.httpStatus,
+    targetAction: delivery.targetAction,
+    error: delivery.error,
+  };
+  recordDeliveryLog(logEntry);
+  return logEntry;
+}
+
+async function routeAndDispatchOrder(
+  rawOrder: any,
+  eventType: string,
+  options: { force?: boolean; sendExternal?: boolean } = {}
+): Promise<WebhookDeliveryLog | null> {
+  const normalizedOrder = normalizeOrderPayload(rawOrder);
+  const hash = computePayloadHash(normalizedOrder);
+  const previousHash = lastDispatchedOrderHash.get(normalizedOrder.id);
+
+  if (!options.force && previousHash === hash) {
+    return null;
+  }
+
+  lastDispatchedOrderHash.set(normalizedOrder.id, hash);
+
+  const envelope = buildSignedWebhookEnvelope(
+    eventType,
+    'SHEET_2_ORDERS',
+    normalizedOrder as unknown as Record<string, unknown>
+  );
+
+  sheet2OrdersLedger.set(normalizedOrder.id, {
+    eventId: envelope.eventId,
+    eventType,
+    syncedAt: envelope.timestamp,
+    data: normalizedOrder,
+  });
+
+  const shouldDeliver = options.sendExternal !== false && Boolean(runtimeConfig.webhookUrl);
+  const delivery = shouldDeliver
+    ? await deliverWebhookToTarget(envelope)
+    : { delivered: false, targetAction: 'staged_in_owner_backend' };
+
+  const logEntry: WebhookDeliveryLog = {
+    id: `log_${crypto.randomBytes(4).toString('hex')}`,
+    eventId: envelope.eventId,
+    eventType,
+    route: 'SHEET_2_ORDERS',
+    targetSheet: `Sheet 2 (${runtimeConfig.sheet2Name})`,
+    recordId: normalizedOrder.id,
+    summary: `${normalizedOrder.customer.name || 'Customer'} (${normalizedOrder.customer.phone}) • ৳${normalizedOrder.totalAmount} • ${normalizedOrder.status}`,
+    timestamp: envelope.timestamp,
+    status: shouldDeliver
+      ? delivery.delivered
+        ? 'delivered'
+        : 'failed'
+      : 'staged_only',
+    httpStatus: delivery.httpStatus,
+    targetAction: delivery.targetAction,
+    error: delivery.error,
+  };
+  recordDeliveryLog(logEntry);
+  return logEntry;
+}
+
+function startOwnerFirestoreWebhookBridge() {
+  if (firestoreBridgeStarted) return;
+  firestoreBridgeStarted = true;
+
+  try {
+    const configPath = path.resolve(PROJECT_ROOT, 'firebase-applet-config.json');
+    if (!configPath.startsWith(PROJECT_ROOT + path.sep) || !fs.existsSync(configPath)) {
+      console.warn('[OwnerWebhookBridge] firebase-applet-config.json not found; realtime bridge skipped.');
+      return;
+    }
+
+    const firebaseConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const existingApp = getApps().find((a) => a.name === 'haatbazar-owner-webhook-bridge');
+    const bridgeApp = existingApp || initializeApp(firebaseConfig, 'haatbazar-owner-webhook-bridge');
+    const bridgeDb = getFirestore(bridgeApp, firebaseConfig.firestoreDatabaseId);
+
+    const deletedProductIds = new Set<string>();
+    let initialProductsLoaded = false;
+    let initialOrdersLoaded = false;
+
+    onSnapshot(
+      doc(bridgeDb, 'settings', 'deleted_products'),
+      (snap) => {
+        deletedProductIds.clear();
+        const ids = snap.exists() ? snap.data()?.ids : [];
+        if (Array.isArray(ids)) {
+          for (const id of ids) {
+            if (typeof id === 'string') {
+              deletedProductIds.add(id);
+              sheet1ProductsLedger.delete(id);
+              lastDispatchedProductHash.delete(id);
+            }
+          }
+        }
+      },
+      (err) => {
+        console.warn('[OwnerWebhookBridge] deleted_products listener warning:', err?.message || err);
+      }
+    );
+
+    // Bridge 1: Products -> Sheet 1 (Products) ONLY
+    onSnapshot(
+      collection(bridgeDb, 'products'),
+      (snapshot) => {
+        if (!initialProductsLoaded) {
+          initialProductsLoaded = true;
+          snapshot.forEach((snapDoc) => {
+            const raw = { ...(snapDoc.data() || {}), id: snapDoc.data()?.id || snapDoc.id };
+            if (deletedProductIds.has(raw.id)) return;
+            try {
+              const normalized = normalizeProductPayload(raw);
+              const hash = computePayloadHash(normalized);
+              lastDispatchedProductHash.set(normalized.id, hash);
+              sheet1ProductsLedger.set(normalized.id, {
+                eventId: `hb_boot_${normalized.id}`,
+                eventType: 'product.boot_indexed',
+                syncedAt: new Date().toISOString(),
+                data: normalized,
+              });
+            } catch {
+              // Ignore malformed legacy docs
+            }
+          });
+          console.log(`[OwnerWebhookBridge] Indexed ${sheet1ProductsLedger.size} active product(s) for Sheet 1 routing.`);
+          return;
+        }
+
+        for (const change of snapshot.docChanges()) {
+          const raw = { ...(change.doc.data() || {}), id: change.doc.data()?.id || change.doc.id };
+          if (change.type === 'removed' || deletedProductIds.has(raw.id)) {
+            sheet1ProductsLedger.delete(raw.id);
+            lastDispatchedProductHash.delete(raw.id);
+            continue;
+          }
+
+          const eventType =
+            change.type === 'added' && !sheet1ProductsLedger.has(raw.id)
+              ? 'product.uploaded'
+              : 'product.updated';
+
+          routeAndDispatchProduct(raw, eventType, {
+            force: false,
+            sendExternal: runtimeConfig.autoSyncProducts,
+          }).catch((err) => {
+            console.warn('[OwnerWebhookBridge] Product dispatch failed:', err?.message || err);
+          });
+        }
+      },
+      (err) => {
+        console.warn('[OwnerWebhookBridge] products listener warning:', err?.message || err);
+      }
+    );
+
+    // Bridge 2: Customer Orders -> Sheet 2 (Orders) ONLY
+    onSnapshot(
+      collection(bridgeDb, 'orders'),
+      (snapshot) => {
+        if (!initialOrdersLoaded) {
+          initialOrdersLoaded = true;
+          snapshot.forEach((snapDoc) => {
+            const raw = { ...(snapDoc.data() || {}), id: snapDoc.data()?.id || snapDoc.id };
+            try {
+              const normalized = normalizeOrderPayload(raw);
+              const hash = computePayloadHash(normalized);
+              lastDispatchedOrderHash.set(normalized.id, hash);
+              sheet2OrdersLedger.set(normalized.id, {
+                eventId: `hb_boot_${normalized.id}`,
+                eventType: 'order.boot_indexed',
+                syncedAt: new Date().toISOString(),
+                data: normalized,
+              });
+            } catch {
+              // Ignore malformed legacy docs
+            }
+          });
+          console.log(`[OwnerWebhookBridge] Indexed ${sheet2OrdersLedger.size} order(s) for Sheet 2 routing.`);
+          return;
+        }
+
+        for (const change of snapshot.docChanges()) {
+          if (change.type === 'removed') continue;
+          const raw = { ...(change.doc.data() || {}), id: change.doc.data()?.id || change.doc.id };
+          const eventType =
+            change.type === 'added' && !sheet2OrdersLedger.has(raw.id)
+              ? 'order.created'
+              : 'order.updated';
+
+          routeAndDispatchOrder(raw, eventType, {
+            force: false,
+            sendExternal: runtimeConfig.autoSyncOrders,
+          }).catch((err) => {
+            console.warn('[OwnerWebhookBridge] Order dispatch failed:', err?.message || err);
+          });
+        }
+      },
+      (err) => {
+        console.warn('[OwnerWebhookBridge] orders listener warning:', err?.message || err);
+      }
+    );
+  } catch (err: any) {
+    console.warn('[OwnerWebhookBridge] Failed to start Firestore bridge:', err?.message || err);
+  }
+}
+
 export function registerOwnerWebhookRoutes(app: express.Application) {
+  startOwnerFirestoreWebhookBridge();
   // 1. Auth Status (never reveals secrets or passcodes)
   app.get('/api/admin/webhook/auth-status', (req, res) => {
     const tokenCheck = verifyOwnerBearerToken(req.headers.authorization);
@@ -892,6 +1157,7 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
   //    Routes product.* strictly to Sheet 1 (Products) and order.* strictly to Sheet 2 (Orders).
   app.post('/api/admin/webhook/dispatch', requireOwnerBearerAuth, async (req, res) => {
     const eventsInput = Array.isArray(req.body?.events) ? req.body.events : [req.body];
+    const force = Boolean(req.body?.force);
     if (eventsInput.length === 0 || eventsInput.length > 100) {
       return res.status(400).json({ ok: false, error: 'Provide between 1 and 100 events per dispatch.' });
     }
@@ -908,47 +1174,17 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
         eventType === 'product.sync' ||
         eventType === 'product.deleted'
       ) {
-        let normalizedProduct: ProductWebhookData;
         try {
-          normalizedProduct = normalizeProductPayload(item?.product || item?.payload);
+          const logEntry = await routeAndDispatchProduct(item?.product || item?.payload, eventType, {
+            force,
+            sendExternal: true,
+          });
+          if (logEntry) {
+            results.push(logEntry);
+          }
         } catch (err: any) {
           return res.status(400).json({ ok: false, error: err?.message || 'Invalid product payload.' });
         }
-
-        const envelope = buildSignedWebhookEnvelope(
-          eventType,
-          'SHEET_1_PRODUCTS',
-          normalizedProduct as unknown as Record<string, unknown>
-        );
-
-        sheet1ProductsLedger.set(normalizedProduct.id, {
-          eventId: envelope.eventId,
-          eventType,
-          syncedAt: envelope.timestamp,
-          data: normalizedProduct,
-        });
-
-        const delivery = await deliverWebhookToTarget(envelope);
-        const logEntry: WebhookDeliveryLog = {
-          id: `log_${crypto.randomBytes(4).toString('hex')}`,
-          eventId: envelope.eventId,
-          eventType,
-          route: 'SHEET_1_PRODUCTS',
-          targetSheet: `Sheet 1 (${runtimeConfig.sheet1Name})`,
-          recordId: normalizedProduct.id,
-          summary: `${normalizedProduct.nameBn || normalizedProduct.name} • ৳${normalizedProduct.effectivePrice} (${normalizedProduct.discountPercentage}% off) • ${normalizedProduct.images.length} img(s)`,
-          timestamp: envelope.timestamp,
-          status: runtimeConfig.webhookUrl
-            ? delivery.delivered
-              ? 'delivered'
-              : 'failed'
-            : 'staged_only',
-          httpStatus: delivery.httpStatus,
-          targetAction: delivery.targetAction,
-          error: delivery.error,
-        };
-        recordDeliveryLog(logEntry);
-        results.push(logEntry);
         continue;
       }
 
@@ -960,47 +1196,17 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
         eventType === 'order.payment_verified' ||
         eventType === 'order.sync'
       ) {
-        let normalizedOrder: OrderWebhookData;
         try {
-          normalizedOrder = normalizeOrderPayload(item?.order || item?.payload);
+          const logEntry = await routeAndDispatchOrder(item?.order || item?.payload, eventType, {
+            force,
+            sendExternal: true,
+          });
+          if (logEntry) {
+            results.push(logEntry);
+          }
         } catch (err: any) {
           return res.status(400).json({ ok: false, error: err?.message || 'Invalid order payload.' });
         }
-
-        const envelope = buildSignedWebhookEnvelope(
-          eventType,
-          'SHEET_2_ORDERS',
-          normalizedOrder as unknown as Record<string, unknown>
-        );
-
-        sheet2OrdersLedger.set(normalizedOrder.id, {
-          eventId: envelope.eventId,
-          eventType,
-          syncedAt: envelope.timestamp,
-          data: normalizedOrder,
-        });
-
-        const delivery = await deliverWebhookToTarget(envelope);
-        const logEntry: WebhookDeliveryLog = {
-          id: `log_${crypto.randomBytes(4).toString('hex')}`,
-          eventId: envelope.eventId,
-          eventType,
-          route: 'SHEET_2_ORDERS',
-          targetSheet: `Sheet 2 (${runtimeConfig.sheet2Name})`,
-          recordId: normalizedOrder.id,
-          summary: `${normalizedOrder.customer.name || 'Customer'} (${normalizedOrder.customer.phone}) • ৳${normalizedOrder.totalAmount} • ${normalizedOrder.status}`,
-          timestamp: envelope.timestamp,
-          status: runtimeConfig.webhookUrl
-            ? delivery.delivered
-              ? 'delivered'
-              : 'failed'
-            : 'staged_only',
-          httpStatus: delivery.httpStatus,
-          targetAction: delivery.targetAction,
-          error: delivery.error,
-        };
-        recordDeliveryLog(logEntry);
-        results.push(logEntry);
         continue;
       }
 

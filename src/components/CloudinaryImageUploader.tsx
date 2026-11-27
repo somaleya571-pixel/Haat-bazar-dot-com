@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   UploadCloud, 
   Image as ImageIcon, 
@@ -16,6 +16,7 @@ import { safeStorage } from '../utils/safeStorage';
 interface CloudinaryImageUploaderProps {
   currentImageUrl?: string;
   onImageUploaded: (url: string) => void;
+  onUploadingChange?: (isUploading: boolean) => void;
   label?: string;
   aspectRatio?: 'square' | 'banner' | 'auto';
   className?: string;
@@ -25,13 +26,87 @@ interface CloudinaryImageUploaderProps {
 const STORAGE_KEY_CLOUD_NAME = 'hb_cloudinary_cloud_name';
 const STORAGE_KEY_UPLOAD_PRESET = 'hb_cloudinary_upload_preset';
 
+async function compressImageFileToDataUrl(file: File): Promise<string> {
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to read image file'));
+      }
+    };
+    reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+    reader.readAsDataURL(file);
+  });
+
+  // If already compact (< 42KB), keep as-is
+  if (rawDataUrl.length <= 42000) {
+    return rawDataUrl;
+  }
+
+  return await new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 680;
+      let width = img.naturalWidth || img.width || 680;
+      let height = img.naturalHeight || img.height || 680;
+
+      if (width > maxDim || height > maxDim) {
+        const scale = Math.min(maxDim / width, maxDim / height);
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(rawDataUrl.slice(0, 42000));
+        return;
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+
+      // Try progressive JPEG compression so the Data URL fits cleanly in Firestore AND Google Sheets (< 45,000 chars)
+      const qualities = [0.76, 0.62, 0.48, 0.36];
+      let output = canvas.toDataURL('image/jpeg', qualities[0]);
+      for (let i = 1; i < qualities.length && output.length > 44000; i++) {
+        output = canvas.toDataURL('image/jpeg', qualities[i]);
+      }
+
+      // If still over 44KB (extremely detailed photo), downscale dimensions slightly
+      if (output.length > 44000) {
+        const smallCanvas = document.createElement('canvas');
+        smallCanvas.width = Math.max(1, Math.round(width * 0.65));
+        smallCanvas.height = Math.max(1, Math.round(height * 0.65));
+        const sCtx = smallCanvas.getContext('2d');
+        if (sCtx) {
+          sCtx.fillStyle = '#ffffff';
+          sCtx.fillRect(0, 0, smallCanvas.width, smallCanvas.height);
+          sCtx.drawImage(canvas, 0, 0, smallCanvas.width, smallCanvas.height);
+          output = smallCanvas.toDataURL('image/jpeg', 0.52);
+        }
+      }
+
+      resolve(output);
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
+}
+
 export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = ({
   currentImageUrl,
   onImageUploaded,
+  onUploadingChange,
   label = 'ছবি আপলোড করুন (Cloudinary Direct Upload)',
   aspectRatio = 'square',
   className = '',
-  helperText = 'JPG, PNG, WebP সমর্থিত। সরাসরি ক্লাউডিনারি ক্লাউডে আপলোড হবে।',
+  helperText = 'JPG, PNG, WebP সমর্থিত। সরাসরি ক্লাউডিনারি বা কমপ্রেসড ফরম্যাটে আপলোড হবে।',
 }) => {
   // Cloudinary credentials (customizable by user or defaulted)
   const [cloudName, setCloudName] = useState(() => {
@@ -50,6 +125,15 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    setPreviewUrl(currentImageUrl || '');
+  }, [currentImageUrl]);
+
+  const setUploadingState = (uploading: boolean) => {
+    setIsUploading(uploading);
+    onUploadingChange?.(uploading);
+  };
+
   const saveCloudinaryConfig = (newCloud: string, newPreset: string) => {
     setCloudName(newCloud);
     setUploadPreset(newPreset);
@@ -66,17 +150,19 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
       return;
     }
 
-    // Instant local preview via FileReader
-    const localReader = new FileReader();
-    localReader.onload = () => {
-      if (typeof localReader.result === 'string') {
-        setPreviewUrl(localReader.result);
-      }
-    };
-    localReader.readAsDataURL(file);
+    setUploadingState(true);
+    setUploadProgress(15);
+    setStatusMessage('ছবি প্রস্তুত ও কমপ্রেস হচ্ছে...');
 
-    setIsUploading(true);
-    setUploadProgress(20);
+    let compactFallbackUrl = '';
+    try {
+      compactFallbackUrl = await compressImageFileToDataUrl(file);
+      setPreviewUrl(compactFallbackUrl);
+    } catch {
+      compactFallbackUrl = '';
+    }
+
+    setUploadProgress(40);
     setStatusMessage('ক্লাউডিনারিতে আপলোড হচ্ছে...');
 
     try {
@@ -84,7 +170,7 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
       formData.append('file', file);
       formData.append('upload_preset', uploadPreset.trim() || 'haatbazar_unsigned');
 
-      setUploadProgress(50);
+      setUploadProgress(65);
 
       // Attempt Direct Cloudinary REST API upload
       const response = await fetch(
@@ -95,7 +181,7 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
         }
       );
 
-      setUploadProgress(85);
+      setUploadProgress(90);
 
       if (response.ok) {
         const data = await response.json();
@@ -104,24 +190,23 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
         onImageUploaded(uploadedUrl);
         setUploadProgress(100);
         setStatusMessage('ক্লাউডিনারি ক্লাউডে সরাসরি আপলোড সম্পন্ন!');
-      } else {
-        // Fallback for unconfigured or restricted presets: keep base64 preview and let user continue
-        console.warn('Cloudinary upload returned non-200. Using high-res data URL.');
-        if (typeof localReader.result === 'string') {
-          onImageUploaded(localReader.result);
-        }
+      } else if (compactFallbackUrl) {
+        console.warn('Cloudinary upload returned non-200. Using compressed local data URL.');
+        setPreviewUrl(compactFallbackUrl);
+        onImageUploaded(compactFallbackUrl);
         setUploadProgress(100);
-        setStatusMessage('ছবি প্রস্তুত (লোকাল প্রিভিউ সিঙ্ক সক্রিয়)');
+        setStatusMessage('ছবি কমপ্রেস করে প্রস্তুত করা হয়েছে (ক্লাউড সিঙ্ক রেডি)');
       }
     } catch (err) {
-      console.warn('Cloudinary upload network error, using local buffer:', err);
-      if (typeof localReader.result === 'string') {
-        onImageUploaded(localReader.result);
+      console.warn('Cloudinary upload network error, using compressed local buffer:', err);
+      if (compactFallbackUrl) {
+        setPreviewUrl(compactFallbackUrl);
+        onImageUploaded(compactFallbackUrl);
       }
       setUploadProgress(100);
-      setStatusMessage('ছবি সংযুক্ত করা হয়েছে (অফলাইন মোড)');
+      setStatusMessage('ছবি কমপ্রেস করে সংযুক্ত করা হয়েছে');
     } finally {
-      setIsUploading(false);
+      setUploadingState(false);
       setTimeout(() => {
         setUploadProgress(0);
         setStatusMessage(null);
@@ -145,11 +230,11 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
     }
   };
 
-  const handleManualUrlSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!manualUrlInput.trim()) return;
-    setPreviewUrl(manualUrlInput.trim());
-    onImageUploaded(manualUrlInput.trim());
+  const applyManualUrl = () => {
+    const trimmed = manualUrlInput.trim();
+    if (!trimmed) return;
+    setPreviewUrl(trimmed);
+    onImageUploaded(trimmed);
     setManualUrlInput('');
     setStatusMessage('ছবির লিঙ্ক সফলভাবে সেট করা হয়েছে!');
     setTimeout(() => setStatusMessage(null), 3000);
@@ -350,23 +435,31 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
             )}
           </div>
 
-          {/* Alternative direct URL input */}
-          <form onSubmit={handleManualUrlSubmit} className="flex gap-1.5 pt-1">
+          {/* Alternative direct URL input (div instead of nested form so parent product forms never break) */}
+          <div className="flex gap-1.5 pt-1">
             <input
               type="url"
               value={manualUrlInput}
               onChange={(e) => setManualUrlInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  applyManualUrl();
+                }
+              }}
               placeholder="অথবা সরাসরি ছবির ইমেজ URL লিংক পেস্ট করুন..."
               className="flex-1 px-3 py-1.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs focus:border-[#006B35] outline-hidden"
             />
             <button
-              type="submit"
+              type="button"
+              onClick={applyManualUrl}
               disabled={!manualUrlInput.trim()}
-              className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl font-bold transition-colors disabled:opacity-40"
+              className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl font-bold transition-colors disabled:opacity-40 cursor-pointer"
             >
               সেট করুন
             </button>
-          </form>
+          </div>
 
           {/* Helper or Status message */}
           {statusMessage ? (

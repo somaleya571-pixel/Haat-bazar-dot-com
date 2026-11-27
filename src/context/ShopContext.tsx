@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   PageId,
   AdminMenuTab,
@@ -578,6 +578,27 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [deletedProductIds, setDeletedProductIds] = useState<string[]>(() => {
     return safeStorage.getJSON<string[]>('hb_deleted_product_ids', []);
   });
+  const deletedIdsRef = useRef<string[]>(deletedProductIds);
+  useEffect(() => {
+    deletedIdsRef.current = deletedProductIds;
+  }, [deletedProductIds]);
+
+  // Tracks in-flight optimistic writes so an intermediate snapshot never drops a newly added/updated product
+  const pendingProductWritesRef = useRef<Map<string, Product & { createdAt?: string; updatedAt?: string }>>(new Map());
+
+  const sortProductsNewestFirst = (list: Array<Product & { createdAt?: string; updatedAt?: string }>): Product[] => {
+    const extractProdTimestamp = (p: Product & { createdAt?: string; updatedAt?: string }): number => {
+      const iso = p.createdAt || p.updatedAt;
+      if (iso) {
+        const ms = Date.parse(iso);
+        if (!Number.isNaN(ms)) return ms;
+      }
+      const match = /^hb-prod-(\d{10,})$/.exec(p.id || '');
+      if (match) return Number(match[1]);
+      return 0;
+    };
+    return [...list].sort((a, b) => extractProdTimestamp(b) - extractProdTimestamp(a));
+  };
 
   // Real-time synchronization of deleted product tombstones from Firestore
   useEffect(() => {
@@ -589,13 +610,19 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const remoteIds: string[] = snap.data()?.ids || [];
           if (Array.isArray(remoteIds) && remoteIds.length > 0) {
             setDeletedProductIds((prev) => {
-              const merged = Array.from(new Set([...prev, ...remoteIds]));
+              // Do not purge an ID that has an active pending re-add write
+              const merged = Array.from(new Set([...prev, ...remoteIds])).filter(
+                (id) => !pendingProductWritesRef.current.has(id)
+              );
+              deletedIdsRef.current = merged;
               safeStorage.setJSON('hb_deleted_product_ids', merged);
               return merged;
             });
             // Purge deleted IDs from current products state
             setProducts((prev) => {
-              const filtered = prev.filter((p) => !remoteIds.includes(p.id));
+              const filtered = prev.filter(
+                (p) => !remoteIds.includes(p.id) || pendingProductWritesRef.current.has(p.id)
+              );
               safeStorage.setJSON('hb_products', filtered);
               return filtered;
             });
@@ -613,102 +640,187 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [products, setProducts] = useState<Product[]>(() => {
     const deleted = safeStorage.getJSON<string[]>('hb_deleted_product_ids', []);
     const stored = safeStorage.getJSON<Product[]>('hb_products', INITIAL_PRODUCTS);
-    return stored.filter((p) => !deleted.includes(p.id));
+    return sortProductsNewestFirst(stored.filter((p) => !deleted.includes(p.id)));
   });
 
-  // Listen to Firestore products collection in real time
+  // Listen to Firestore products collection in real time (single stable subscription)
   useEffect(() => {
     const productsColRef = collection(db, 'products');
     const unsubscribe = onSnapshot(
       productsColRef,
       (snapshot) => {
-        const deleted = safeStorage.getJSON<string[]>('hb_deleted_product_ids', deletedProductIds);
-        if (snapshot.empty) {
+        const storedDeleted = safeStorage.getJSON<string[]>('hb_deleted_product_ids', []);
+        const deletedSet = new Set([...deletedIdsRef.current, ...storedDeleted]);
+
+        if (snapshot.empty && pendingProductWritesRef.current.size === 0) {
           // Initial seeding: NEVER seed any product that was previously deleted
-          const seedable = INITIAL_PRODUCTS.filter((p) => !deleted.includes(p.id));
+          const seedable = INITIAL_PRODUCTS.filter((p) => !deletedSet.has(p.id));
           seedable.forEach((p) => {
-            setDoc(doc(db, 'products', p.id), p).catch(() => {});
+            const cleanSeed = sanitizeForFirestore({
+              ...p,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            });
+            setDoc(doc(db, 'products', p.id), cleanSeed).catch(() => {});
           });
           setProducts(seedable);
           safeStorage.setJSON('hb_products', seedable);
         } else {
-          const loaded: Product[] = [];
+          const byId = new Map<string, Product & { createdAt?: string; updatedAt?: string }>();
           snapshot.forEach((snapDoc) => {
-            const p = snapDoc.data() as Product;
-            if (!deleted.includes(p.id)) {
-              loaded.push(p);
+            const raw = snapDoc.data() as Product & { createdAt?: string; updatedAt?: string };
+            const id = raw.id || snapDoc.id;
+            const prod = { ...raw, id };
+            if (!deletedSet.has(id)) {
+              byId.set(id, prod);
+              const pending = pendingProductWritesRef.current.get(id);
+              if (
+                pending &&
+                !snapDoc.metadata.hasPendingWrites &&
+                (!pending.updatedAt || !prod.updatedAt || prod.updatedAt >= pending.updatedAt)
+              ) {
+                pendingProductWritesRef.current.delete(id);
+              }
             }
           });
-          setProducts(loaded);
-          safeStorage.setJSON('hb_products', loaded);
+
+          // Preserve any optimistic writes that haven't settled on the server snapshot yet
+          pendingProductWritesRef.current.forEach((pendingProd, id) => {
+            if (!deletedSet.has(id)) {
+              const existing = byId.get(id);
+              if (!existing || (pendingProd.updatedAt && (!existing.updatedAt || pendingProd.updatedAt > existing.updatedAt))) {
+                byId.set(id, pendingProd);
+              }
+            }
+          });
+
+          const sorted = sortProductsNewestFirst(Array.from(byId.values()));
+          setProducts(sorted);
+          safeStorage.setJSON('hb_products', sorted);
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'products');
+        console.warn('[Firestore Products Listener Warning]:', error?.message || error);
       }
     );
 
     return () => unsubscribe();
-  }, [deletedProductIds]);
+  }, []);
 
   useEffect(() => {
     safeStorage.setJSON('hb_products', products);
   }, [products]);
 
-  const updateProduct = (updated: Product) => {
-    setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    safeStorage.setJSON('hb_products', products.map((p) => (p.id === updated.id ? updated : p)));
+  const prepareCleanProductForFirestore = (
+    product: Product & { createdAt?: string; updatedAt?: string },
+    isNew: boolean
+  ): Product & { createdAt?: string; updatedAt: string } => {
+    const nowIso = new Date().toISOString();
+    const rawGallery = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
+    const dedupedGallery = Array.from(new Set(rawGallery));
+    const finalImages =
+      dedupedGallery.length > 0
+        ? dedupedGallery
+        : product.image
+          ? [product.image]
+          : [];
 
-    // Synchronize to Firestore
-    setDoc(doc(db, 'products', updated.id), {
-      ...updated,
-      updatedAt: new Date().toISOString(),
-    }, { merge: true }).catch((err) => {
-      handleFirestoreError(err, OperationType.WRITE, `products/${updated.id}`);
+    return sanitizeForFirestore({
+      ...product,
+      name: (product.name || product.nameBn || 'Product').trim(),
+      nameBn: (product.nameBn || product.name || 'পণ্য').trim(),
+      images: finalImages,
+      createdAt: isNew ? (product.createdAt || nowIso) : product.createdAt,
+      updatedAt: nowIso,
+    });
+  };
+
+  const updateProduct = (updated: Product) => {
+    const cleanProduct = prepareCleanProductForFirestore(updated, false);
+    pendingProductWritesRef.current.set(cleanProduct.id, cleanProduct);
+
+    setProducts((prev) => {
+      const next = prev.map((p) => (p.id === cleanProduct.id ? cleanProduct : p));
+      safeStorage.setJSON('hb_products', next);
+      return next;
     });
 
-    logActivity('Product Updated', 'Products', `Updated product: ${updated.nameBn} (৳${updated.regularPrice})`, updated.id);
-    dispatchAdminWebhookEvent([{ eventType: 'product.updated', product: updated }]);
-    showToast(language === 'bn' ? 'পণ্য সফলভাবে আপডেট ও ডাটাবেজে সিঙ্ক হয়েছে' : 'Product updated and synced');
+    // Synchronize permanently to Firestore
+    setDoc(doc(db, 'products', cleanProduct.id), cleanProduct, { merge: true })
+      .then(() => {
+        pendingProductWritesRef.current.delete(cleanProduct.id);
+      })
+      .catch((err) => {
+        pendingProductWritesRef.current.delete(cleanProduct.id);
+        console.error('[Firestore updateProduct Error]:', err);
+        showToast(
+          language === 'bn'
+            ? 'সতর্কতা: ডাটাবেজে পণ্য আপডেট সংরক্ষণে সমস্যা হয়েছে (ছবির সাইজ বা নেটওয়ার্ক পরীক্ষা করুন)'
+            : 'Warning: Failed to persist product update to database'
+        );
+      });
+
+    logActivity('Product Updated', 'Products', `Updated product: ${cleanProduct.nameBn} (৳${cleanProduct.regularPrice})`, cleanProduct.id);
+    dispatchAdminWebhookEvent([{ eventType: 'product.updated', product: cleanProduct }]);
+    showToast(language === 'bn' ? 'পণ্য সফলভাবে আপডেট ও ডাটাবেজে সংরক্ষিত হয়েছে' : 'Product updated and synced');
   };
 
   const addProduct = (product: Product) => {
     // If this product ID was previously in deleted list, remove it from tombstones
-    if (deletedProductIds.includes(product.id)) {
-      const nextDeleted = deletedProductIds.filter((id) => id !== product.id);
+    if (deletedIdsRef.current.includes(product.id)) {
+      const nextDeleted = deletedIdsRef.current.filter((id) => id !== product.id);
+      deletedIdsRef.current = nextDeleted;
       setDeletedProductIds(nextDeleted);
       safeStorage.setJSON('hb_deleted_product_ids', nextDeleted);
       setDoc(doc(db, 'settings', 'deleted_products'), { ids: nextDeleted }, { merge: true }).catch(() => {});
     }
 
-    setProducts((prev) => [product, ...prev]);
-    safeStorage.setJSON('hb_products', [product, ...products]);
+    const cleanProduct = prepareCleanProductForFirestore(product, true);
+    pendingProductWritesRef.current.set(cleanProduct.id, cleanProduct);
 
-    // Synchronize to Firestore
-    setDoc(doc(db, 'products', product.id), {
-      ...product,
-      updatedAt: new Date().toISOString(),
-    }).catch((err) => {
-      handleFirestoreError(err, OperationType.WRITE, `products/${product.id}`);
+    setProducts((prev) => {
+      const filtered = prev.filter((p) => p.id !== cleanProduct.id);
+      const next = [cleanProduct, ...filtered];
+      safeStorage.setJSON('hb_products', next);
+      return next;
     });
 
-    logActivity('Product Added', 'Products', `Created new product: ${product.nameBn}`, product.id);
-    dispatchAdminWebhookEvent([{ eventType: 'product.uploaded', product }]);
-    showToast(language === 'bn' ? 'নতুন পণ্য তালিকাভুক্ত ও ডাটাবেজে সিঙ্ক হয়েছে' : 'New product listed and synced');
+    // Synchronize permanently to Firestore
+    setDoc(doc(db, 'products', cleanProduct.id), cleanProduct)
+      .then(() => {
+        pendingProductWritesRef.current.delete(cleanProduct.id);
+      })
+      .catch((err) => {
+        pendingProductWritesRef.current.delete(cleanProduct.id);
+        console.error('[Firestore addProduct Error]:', err);
+        showToast(
+          language === 'bn'
+            ? 'সতর্কতা: পণ্য ডাটাবেজে সেভ হয়নি। ছবির সাইজ ছোট করুন অথবা নেটওয়ার্ক পরীক্ষা করুন।'
+            : 'Warning: Failed to save product to Firestore database.'
+        );
+      });
+
+    logActivity('Product Added', 'Products', `Created new product: ${cleanProduct.nameBn}`, cleanProduct.id);
+    dispatchAdminWebhookEvent([{ eventType: 'product.uploaded', product: cleanProduct }]);
+    showToast(language === 'bn' ? 'নতুন পণ্য স্থায়ীভাবে ডাটাবেজে যুক্ত ও সিঙ্ক হয়েছে' : 'New product permanently saved and synced');
   };
 
   const deleteProduct = (productId: string) => {
     const prod = products.find((p) => p.id === productId);
-    const updatedDeleted = Array.from(new Set([...deletedProductIds, productId]));
+    pendingProductWritesRef.current.delete(productId);
+    const updatedDeleted = Array.from(new Set([...deletedIdsRef.current, productId]));
 
     // 1. Immediately store in persistent tombstone state & localStorage
+    deletedIdsRef.current = updatedDeleted;
     setDeletedProductIds(updatedDeleted);
     safeStorage.setJSON('hb_deleted_product_ids', updatedDeleted);
 
     // 2. Filter products state & local storage
-    const updatedProducts = products.filter((p) => p.id !== productId);
-    setProducts(updatedProducts);
-    safeStorage.setJSON('hb_products', updatedProducts);
+    setProducts((prev) => {
+      const updatedProducts = prev.filter((p) => p.id !== productId);
+      safeStorage.setJSON('hb_products', updatedProducts);
+      return updatedProducts;
+    });
 
     // 3. Purge from cart and wishlist immediately
     setCart((prev) => prev.filter((item) => item.product.id !== productId));
@@ -716,18 +828,18 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // 4. Delete document from Firestore
     deleteDoc(doc(db, 'products', productId)).catch((err) => {
-      handleFirestoreError(err, OperationType.DELETE, `products/${productId}`);
+      console.error('[Firestore deleteProduct Error]:', err);
     });
 
     // 5. Persist tombstone to Firestore so no reload, restart or other device restores it
     setDoc(
       doc(db, 'settings', 'deleted_products'),
-      {
+      sanitizeForFirestore({
         ids: updatedDeleted,
         lastDeletedId: productId,
         lastDeletedName: prod?.nameBn || productId,
         updatedAt: new Date().toISOString(),
-      },
+      }),
       { merge: true }
     ).catch(() => {});
 
@@ -1773,8 +1885,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         // Synchronize updated order to Firestore
-        setDoc(doc(db, 'orders', orderId), targetUpdated, { merge: true }).catch((err) => {
-          handleFirestoreError(err, OperationType.WRITE, `orders/${orderId}`);
+        setDoc(doc(db, 'orders', orderId), sanitizeForFirestore(targetUpdated), { merge: true }).catch((err) => {
+          console.warn('Firestore order status update warning:', err);
         });
 
         dispatchAdminWebhookEvent([{ eventType: 'order.status_changed', order: targetUpdated }]);
@@ -1801,8 +1913,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       safeStorage.setJSON('hb_orders', updated);
       const target = updated.find((o) => o.id === orderId);
       if (target) {
-        setDoc(doc(db, 'orders', orderId), target, { merge: true }).catch((err) => {
-          handleFirestoreError(err, OperationType.WRITE, `orders/${orderId}`);
+        setDoc(doc(db, 'orders', orderId), sanitizeForFirestore(target), { merge: true }).catch((err) => {
+          console.warn('Firestore courier assign warning:', err);
         });
         dispatchAdminWebhookEvent([{ eventType: 'order.updated', order: target }]);
       }
@@ -1818,8 +1930,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       safeStorage.setJSON('hb_orders', updated);
       const target = updated.find((o) => o.id === orderId);
       if (target) {
-        setDoc(doc(db, 'orders', orderId), target, { merge: true }).catch((err) => {
-          handleFirestoreError(err, OperationType.WRITE, `orders/${orderId}`);
+        setDoc(doc(db, 'orders', orderId), sanitizeForFirestore(target), { merge: true }).catch((err) => {
+          console.warn('Firestore payment status update warning:', err);
         });
         dispatchAdminWebhookEvent([{ eventType: 'order.payment_verified', order: target }]);
       }

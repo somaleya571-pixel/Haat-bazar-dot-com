@@ -65,9 +65,10 @@ class SafeStorage {
     if (this.isStorageAvailable) {
       try {
         window.localStorage.setItem(key, value);
-      } catch {
-        // Quota exceeded or restricted sandbox
-        this.isStorageAvailable = false;
+      } catch (err) {
+        // Quota exceeded for an oversized key — fall back to memoryStore for this key
+        // without disabling localStorage for smaller critical keys.
+        console.warn(`[SafeStorage] localStorage write skipped for "${key}":`, err);
       }
     }
   }

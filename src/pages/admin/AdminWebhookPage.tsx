@@ -352,7 +352,7 @@ export const AdminWebhookPage: React.FC = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${adminWebhookToken}`,
         },
-        body: JSON.stringify({ events }),
+        body: JSON.stringify({ events, force: true }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
@@ -382,7 +382,7 @@ export const AdminWebhookPage: React.FC = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${adminWebhookToken}`,
         },
-        body: JSON.stringify({ events }),
+        body: JSON.stringify({ events, force: true }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {

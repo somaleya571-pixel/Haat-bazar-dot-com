@@ -76,6 +76,7 @@ export const AdminProductsPage: React.FC = () => {
 
   const [newProductForm, setNewProductForm] = useState(initialNewProduct);
   const [imageUrlInput, setImageUrlInput] = useState('');
+  const [isImageUploading, setIsImageUploading] = useState(false);
 
   // Filtered Products List
   const filteredProducts = products.filter((p) => {
@@ -88,35 +89,68 @@ export const AdminProductsPage: React.FC = () => {
     return matchesSearch && matchesCategory;
   });
 
+  const resolveCategoryBn = (categoryId: string) =>
+    PRODUCT_CATEGORIES.find((c) => c.id === categoryId)?.nameBn.split(' (')[0] || categoryId;
+
   const handleCreateProduct = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProductForm.nameBn.trim() || newProductForm.regularPrice <= 0) {
+    if (isImageUploading) {
+      showToast('ছবি আপলোড সম্পন্ন হওয়া পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন');
+      return;
+    }
+    const cleanNameBn = newProductForm.nameBn.trim() || newProductForm.name.trim();
+    const cleanNameEn = newProductForm.name.trim() || cleanNameBn;
+    if (!cleanNameBn || newProductForm.regularPrice <= 0) {
       showToast('পণ্যের সঠিক নাম ও মূল্য প্রদান করুন');
       return;
     }
 
+    const mergedImages = Array.from(
+      new Set([newProductForm.image, ...(newProductForm.images || [])].filter(Boolean))
+    );
+
     const newProd: Product = {
       ...newProductForm,
       id: `hb-prod-${Date.now()}`,
-      categoryBn:
-        PRODUCT_CATEGORIES.find((c) => c.id === newProductForm.category)?.nameBn.split(' (')[0] ||
-        newProductForm.category,
-      images:
-        newProductForm.images && newProductForm.images.length > 0
-          ? newProductForm.images
-          : [newProductForm.image],
+      name: cleanNameEn,
+      nameBn: cleanNameBn,
+      categoryBn: resolveCategoryBn(newProductForm.category),
+      images: mergedImages,
     };
 
     addProduct(newProd);
     setIsAddModalOpen(false);
     setNewProductForm(initialNewProduct);
+    setImageUrlInput('');
   };
 
   const handleSaveEditedProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
-    updateProduct(editingProduct);
+    if (isImageUploading) {
+      showToast('ছবি আপলোড সম্পন্ন হওয়া পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন');
+      return;
+    }
+    const cleanNameBn = editingProduct.nameBn.trim() || editingProduct.name.trim();
+    const cleanNameEn = editingProduct.name.trim() || cleanNameBn;
+    if (!cleanNameBn || editingProduct.regularPrice <= 0) {
+      showToast('পণ্যের সঠিক নাম ও মূল্য প্রদান করুন');
+      return;
+    }
+
+    const mergedImages = Array.from(
+      new Set([editingProduct.image, ...(editingProduct.images || [])].filter(Boolean))
+    );
+
+    updateProduct({
+      ...editingProduct,
+      name: cleanNameEn,
+      nameBn: cleanNameBn,
+      categoryBn: resolveCategoryBn(editingProduct.category),
+      images: mergedImages,
+    });
     setEditingProduct(null);
+    setImageUrlInput('');
   };
 
   const handleConfirmDelete = () => {
@@ -351,14 +385,13 @@ export const AdminProductsPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-gray-700">ইংরেজি নাম (English Name) *</label>
+                <label className="font-bold text-gray-700">ইংরেজি নাম (English Name)</label>
                 <input
                   type="text"
                   value={newProductForm.name}
                   onChange={(e) => setNewProductForm({ ...newProductForm, name: e.target.value })}
                   placeholder="e.g. Pure Honey"
                   className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35] outline-hidden"
-                  required
                 />
               </div>
 
@@ -491,14 +524,43 @@ export const AdminProductsPage: React.FC = () => {
                 />
               </div>
 
+              <div className="space-y-1 sm:col-span-2">
+                <label className="font-bold text-gray-700">পণ্যের বিবরণ (বাংলা)</label>
+                <textarea
+                  rows={2}
+                  value={newProductForm.descriptionBn}
+                  onChange={(e) =>
+                    setNewProductForm({ ...newProductForm, descriptionBn: e.target.value })
+                  }
+                  placeholder="পণ্যের গুণগত মান, উৎস ও ব্যবহারবিধি লিখুন..."
+                  className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35] outline-hidden"
+                />
+              </div>
+
+              <div className="space-y-1 sm:col-span-2">
+                <label className="font-bold text-gray-700">Product Description (English)</label>
+                <textarea
+                  rows={2}
+                  value={newProductForm.description}
+                  onChange={(e) =>
+                    setNewProductForm({ ...newProductForm, description: e.target.value })
+                  }
+                  placeholder="Enter product description in English (optional)..."
+                  className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35] outline-hidden"
+                />
+              </div>
+
               {/* Direct Cloudinary Image Uploader for Primary Product Image */}
               <div className="sm:col-span-2 pt-1">
                 <CloudinaryImageUploader
                   label="পণ্যের মূল কভার ছবি (Cloudinary Direct Upload)"
                   currentImageUrl={newProductForm.image}
-                  onImageUploaded={(url) => setNewProductForm({ ...newProductForm, image: url })}
+                  onImageUploaded={(url) =>
+                    setNewProductForm((prev) => ({ ...prev, image: url }))
+                  }
+                  onUploadingChange={setIsImageUploading}
                   aspectRatio="square"
-                  helperText="সরাসরি Cloudinary ক্লাউডে পণ্যের ছবি আপলোড করুন।"
+                  helperText="সরাসরি Cloudinary বা কমপ্রেসড ফরম্যাটে পণ্যের ছবি আপলোড হবে।"
                 />
               </div>
 
@@ -624,7 +686,7 @@ export const AdminProductsPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="space-y-1">
-                <label className="font-bold text-gray-700">বাংলা নাম *</label>
+                <label className="font-bold text-gray-700">বাংলা নাম (Bangla Name) *</label>
                 <input
                   type="text"
                   value={editingProduct.nameBn}
@@ -637,11 +699,27 @@ export const AdminProductsPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
+                <label className="font-bold text-gray-700">ইংরেজি নাম (English Name)</label>
+                <input
+                  type="text"
+                  value={editingProduct.name}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, name: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35]"
+                />
+              </div>
+
+              <div className="space-y-1">
                 <label className="font-bold text-gray-700">ক্যাটাগরি</label>
                 <select
                   value={editingProduct.category}
                   onChange={(e) =>
-                    setEditingProduct({ ...editingProduct, category: e.target.value })
+                    setEditingProduct({
+                      ...editingProduct,
+                      category: e.target.value,
+                      categoryBn: resolveCategoryBn(e.target.value),
+                    })
                   }
                   className="w-full p-2.5 rounded-xl border border-gray-300 bg-white"
                 >
@@ -654,9 +732,22 @@ export const AdminProductsPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
+                <label className="font-bold text-gray-700">সাপ্লায়ার / ব্র্যান্ড কোম্পানি</label>
+                <input
+                  type="text"
+                  value={editingProduct.supplierName || ''}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, supplierName: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl border border-gray-300"
+                />
+              </div>
+
+              <div className="space-y-1">
                 <label className="font-bold text-gray-700">নিয়মিত মূল্য (৳) *</label>
                 <input
                   type="number"
+                  min="1"
                   value={editingProduct.regularPrice}
                   onChange={(e) =>
                     setEditingProduct({
@@ -720,6 +811,7 @@ export const AdminProductsPage: React.FC = () => {
                 <label className="font-bold text-gray-700">স্টক পরিমাণ *</label>
                 <input
                   type="number"
+                  min="0"
                   value={editingProduct.stock}
                   onChange={(e) =>
                     setEditingProduct({
@@ -733,6 +825,18 @@ export const AdminProductsPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
+                <label className="font-bold text-gray-700">প্যাকেজিং ইউনিট</label>
+                <input
+                  type="text"
+                  value={editingProduct.unit || ''}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, unit: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl border border-gray-300"
+                />
+              </div>
+
+              <div className="space-y-1 sm:col-span-2">
                 <label className="font-bold text-gray-700">মেয়াদোত্তীর্ণের তারিখ *</label>
                 <input
                   type="date"
@@ -745,17 +849,139 @@ export const AdminProductsPage: React.FC = () => {
                 />
               </div>
 
+              <div className="space-y-1 sm:col-span-2">
+                <label className="font-bold text-gray-700">পণ্যের বিবরণ (বাংলা)</label>
+                <textarea
+                  rows={2}
+                  value={editingProduct.descriptionBn || ''}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, descriptionBn: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl border border-gray-300"
+                />
+              </div>
+
+              <div className="space-y-1 sm:col-span-2">
+                <label className="font-bold text-gray-700">Product Description (English)</label>
+                <textarea
+                  rows={2}
+                  value={editingProduct.description || ''}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, description: e.target.value })
+                  }
+                  className="w-full p-2.5 rounded-xl border border-gray-300"
+                />
+              </div>
+
               {/* Direct Cloudinary Image Uploader for Edit Product Modal */}
               <div className="sm:col-span-2 pt-1">
                 <CloudinaryImageUploader
                   label="পণ্যের কভার ছবি পরিবর্তন (Cloudinary Direct Upload)"
                   currentImageUrl={editingProduct.image}
                   onImageUploaded={(url) =>
-                    setEditingProduct({ ...editingProduct, image: url })
+                    setEditingProduct((prev) => (prev ? { ...prev, image: url } : prev))
                   }
+                  onUploadingChange={setIsImageUploading}
                   aspectRatio="square"
                   helperText="নতুন ছবি আপলোড করতে ডিভাইস থেকে নির্বাচন করুন বা ড্রপ করুন।"
                 />
+              </div>
+
+              {/* Multi-image Gallery in Edit Modal */}
+              <div className="space-y-2 sm:col-span-2 p-3.5 bg-gray-50 rounded-2xl border border-gray-200 text-xs">
+                <label className="font-bold text-gray-700 block">
+                  অতিরিক্ত গ্যালারি ছবিসমূহ (Additional Gallery Images)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={imageUrlInput}
+                    onChange={(e) => setImageUrlInput(e.target.value)}
+                    placeholder="ছবির URL পেস্ট করুন..."
+                    className="flex-1 p-2 rounded-xl border border-gray-300 bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleAddImageToForm(true)}
+                    className="px-4 py-2 bg-[#006B35] text-white rounded-xl font-bold cursor-pointer shrink-0"
+                  >
+                    গ্যালারিতে যোগ করুন
+                  </button>
+                </div>
+                {editingProduct.images && editingProduct.images.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    {editingProduct.images.map((img, i) => (
+                      <div key={i} className="relative group">
+                        <img
+                          src={img}
+                          alt=""
+                          className="w-12 h-12 object-cover rounded-xl border border-gray-300 shadow-2xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = editingProduct.images?.filter((_, idx) => idx !== i) || [];
+                            setEditingProduct({ ...editingProduct, images: updated });
+                          }}
+                          className="absolute -top-1 -right-1 bg-rose-600 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Feature Toggles in Edit Modal */}
+              <div className="sm:col-span-2 flex flex-wrap gap-4 pt-1">
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingProduct.isFlashSale)}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, isFlashSale: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#006B35]"
+                  />
+                  <span>ফ্ল্যাশ সেল (Flash Sale)</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingProduct.isPopular)}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, isPopular: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#006B35]"
+                  />
+                  <span>জনপ্রিয় পণ্য (Popular)</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingProduct.isRecommended)}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, isRecommended: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#006B35]"
+                  />
+                  <span>রেকমেন্ডেড (Recommended)</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={editingProduct.isAvailable !== false}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, isAvailable: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#006B35]"
+                  />
+                  <span>উপলব্ধ (Available in Stock)</span>
+                </label>
               </div>
             </div>
 
