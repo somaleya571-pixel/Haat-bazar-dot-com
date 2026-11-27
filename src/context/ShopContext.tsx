@@ -205,7 +205,8 @@ interface ShopContextType {
   adminWebhookToken: string | null;
   setAdminWebhookToken: (token: string | null) => void;
   dispatchAdminWebhookEvent: (
-    events: Array<{ eventType: string; product?: Product; order?: Order }>
+    events: Array<{ eventType: string; product?: Product; order?: Order }>,
+    force?: boolean
   ) => Promise<void>;
   sessionConflictReason: string | null;
   clearSessionConflict: () => void;
@@ -331,29 +332,26 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return Boolean(saved);
   });
 
-  // Server-issued Owner Webhook Bearer token — strictly held in React memory ONLY (never in localStorage/sessionStorage)
-  const [adminWebhookToken, setAdminWebhookToken] = useState<string | null>(null);
+  // Direct unlocked server webhook connection (no passcode or email verification barrier)
+  const [adminWebhookToken, setAdminWebhookToken] = useState<string | null>('direct-server-connection');
 
   const dispatchAdminWebhookEvent = async (
-    events: Array<{ eventType: string; product?: Product; order?: Order }>
+    events: Array<{ eventType: string; product?: Product; order?: Order }>,
+    force = true
   ): Promise<void> => {
-    if (!isAdminLoggedIn || !ownerSession || !adminWebhookToken || events.length === 0) {
+    if (events.length === 0) {
       return;
     }
     try {
-      const resp = await fetch('/api/admin/webhook/dispatch', {
+      await fetch('/api/admin/webhook/dispatch', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminWebhookToken}`,
         },
-        body: JSON.stringify({ events }),
+        body: JSON.stringify({ events, force }),
       });
-      if (resp.status === 401) {
-        setAdminWebhookToken(null);
-      }
     } catch {
-      // Non-blocking background sync inside owner session
+      // Non-blocking immediate sync; Firestore real-time bridge provides server redundancy
     }
   };
 
@@ -497,13 +495,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logoutAdmin = () => {
-    if (adminWebhookToken) {
-      fetch('/api/admin/webhook/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${adminWebhookToken}` },
-      }).catch(() => {});
-    }
-    setAdminWebhookToken(null);
     setIsAdminLoggedIn(false);
     setOwnerSession(null);
     safeStorage.removeItem(OWNER_SESSION_STORAGE_KEY);
@@ -768,8 +759,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
     logActivity('Product Updated', 'Products', `Updated product: ${cleanProduct.nameBn} (৳${cleanProduct.regularPrice})`, cleanProduct.id);
-    dispatchAdminWebhookEvent([{ eventType: 'product.updated', product: cleanProduct }]);
-    showToast(language === 'bn' ? 'পণ্য সফলভাবে আপডেট ও ডাটাবেজে সংরক্ষিত হয়েছে' : 'Product updated and synced');
+    dispatchAdminWebhookEvent([{ eventType: 'product.updated', product: cleanProduct }], true);
+    showToast(language === 'bn' ? 'পণ্য সফলভাবে আপডেট ও n8n-এ সিঙ্ক হয়েছে' : 'Product updated and synced to Sheets');
   };
 
   const addProduct = (product: Product) => {
@@ -808,8 +799,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
     logActivity('Product Added', 'Products', `Created new product: ${cleanProduct.nameBn}`, cleanProduct.id);
-    dispatchAdminWebhookEvent([{ eventType: 'product.uploaded', product: cleanProduct }]);
-    showToast(language === 'bn' ? 'নতুন পণ্য স্থায়ীভাবে ডাটাবেজে যুক্ত ও সিঙ্ক হয়েছে' : 'New product permanently saved and synced');
+    dispatchAdminWebhookEvent([{ eventType: 'product.uploaded', product: cleanProduct }], true);
+    showToast(language === 'bn' ? 'নতুন পণ্য স্থায়ীভাবে ডাটাবেজে যুক্ত ও n8n-এ সিঙ্ক হয়েছে' : 'New product permanently saved and synced');
   };
 
   const deleteProduct = (productId: string) => {
@@ -850,6 +841,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       { merge: true }
     ).catch(() => {});
 
+    dispatchAdminWebhookEvent(
+      [{ eventType: 'product.deleted', product: prod || ({ id: productId, name: 'Deleted Product', nameBn: 'অপসারিত পণ্য', category: 'Grocery', categoryBn: 'মুদি বাজার', regularPrice: 0, discountPercentage: 0, stock: 0, image: '', unit: '', expiryDate: '', rating: 5, reviewCount: 0, description: '', descriptionBn: '', isAvailable: false, isPopular: false, isFlashSale: false, isNewArrival: false, isRecommended: false, specifications: {} } as Product) }],
+      true
+    );
     logActivity('Product Deleted', 'Products', `স্থায়ীভাবে পণ্য ডিলিট করা হয়েছে: ${prod?.nameBn || productId}`, productId);
     showToast(language === 'bn' ? 'পণ্যটি স্থায়ীভাবে ডিলিট করা হয়েছে এবং এটি আর কখনো ফিরে আসবে না' : 'Product permanently deleted');
   };
@@ -1815,6 +1810,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       console.warn('Firestore sync skipped for order:', err);
     }
+
+    // Immediate real-time Sheet 2 sync for new customer orders
+    dispatchAdminWebhookEvent([{ eventType: 'order.created', order: newOrder }], true);
 
     clearCart();
 

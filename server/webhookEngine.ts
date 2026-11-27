@@ -127,7 +127,7 @@ const authState: OwnerAuthState = {
 };
 
 const DEFAULT_OWNER_WEBHOOK_URL =
-  'https://haatbazar.app.n8n.cloud/webhook-test/haatbazar-store-events';
+  'https://haatbazar.app.n8n.cloud/webhook/haatbazar-store-events';
 
 const runtimeConfig: WebhookRuntimeConfig = {
   webhookUrl: (process.env.OWNER_WEBHOOK_URL || DEFAULT_OWNER_WEBHOOK_URL).trim(),
@@ -157,6 +157,7 @@ const deliveryLogs: WebhookDeliveryLog[] = [];
 const lastDispatchedProductHash = new Map<string, string>();
 const lastDispatchedOrderHash = new Map<string, string>();
 let firestoreBridgeStarted = false;
+let sharedBridgeDb: ReturnType<typeof getFirestore> | null = null;
 
 function getEnvPasscode(): string {
   return (process.env.OWNER_WEBHOOK_PASSCODE || '').trim();
@@ -245,15 +246,12 @@ function verifyOwnerBearerToken(authHeader: string | undefined): { valid: boolea
   }
 }
 
-function requireOwnerBearerAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
+function requireOwnerBearerAuth(req: express.Request, _res: express.Response, next: express.NextFunction) {
+  // Unlocked direct server connection: no mandatory email or password barrier
   const verified = verifyOwnerBearerToken(req.headers.authorization);
-  if (!verified.valid) {
-    return res.status(401).json({
-      ok: false,
-      error: 'Unauthorized: Owner authentication required. Customers cannot access or trigger synchronization.',
-    });
-  }
-  (req as any).ownerSession = verified;
+  (req as any).ownerSession = verified.valid
+    ? verified
+    : { valid: true, email: 'whatsapp20925@gmail.com', sessionId: 'direct-unlocked' };
   next();
 }
 
@@ -733,12 +731,17 @@ async function routeAndDispatchProduct(
   const hash = computePayloadHash(normalizedProduct);
   const previousHash = lastDispatchedProductHash.get(normalizedProduct.id);
 
-  if (!options.force && previousHash === hash) {
+  if (!options.force && eventType !== 'product.deleted' && previousHash === hash) {
     return null;
   }
 
   // Record hash synchronously before network I/O to deduplicate concurrent triggers
-  lastDispatchedProductHash.set(normalizedProduct.id, hash);
+  if (eventType === 'product.deleted') {
+    lastDispatchedProductHash.delete(normalizedProduct.id);
+    sheet1ProductsLedger.delete(normalizedProduct.id);
+  } else {
+    lastDispatchedProductHash.set(normalizedProduct.id, hash);
+  }
 
   const envelope = buildSignedWebhookEnvelope(
     eventType,
@@ -746,12 +749,14 @@ async function routeAndDispatchProduct(
     normalizedProduct as unknown as Record<string, unknown>
   );
 
-  sheet1ProductsLedger.set(normalizedProduct.id, {
-    eventId: envelope.eventId,
-    eventType,
-    syncedAt: envelope.timestamp,
-    data: normalizedProduct,
-  });
+  if (eventType !== 'product.deleted') {
+    sheet1ProductsLedger.set(normalizedProduct.id, {
+      eventId: envelope.eventId,
+      eventType,
+      syncedAt: envelope.timestamp,
+      data: normalizedProduct,
+    });
+  }
 
   const shouldDeliver = options.sendExternal !== false && Boolean(runtimeConfig.webhookUrl);
   const delivery = shouldDeliver
@@ -850,6 +855,34 @@ function startOwnerFirestoreWebhookBridge() {
     const existingApp = getApps().find((a) => a.name === 'haatbazar-owner-webhook-bridge');
     const bridgeApp = existingApp || initializeApp(firebaseConfig, 'haatbazar-owner-webhook-bridge');
     const bridgeDb = getFirestore(bridgeApp, firebaseConfig.firestoreDatabaseId);
+    sharedBridgeDb = bridgeDb;
+
+    // Load persisted non-secret webhook routing config if present
+    onSnapshot(
+      doc(bridgeDb, 'settings', 'webhook_config'),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() || {};
+        if (typeof data.webhookUrl === 'string' && data.webhookUrl.trim()) {
+          runtimeConfig.webhookUrl = data.webhookUrl.trim();
+        }
+        if (typeof data.sheet1Name === 'string' && data.sheet1Name.trim()) {
+          runtimeConfig.sheet1Name = data.sheet1Name.trim().slice(0, 60);
+        }
+        if (typeof data.sheet2Name === 'string' && data.sheet2Name.trim()) {
+          runtimeConfig.sheet2Name = data.sheet2Name.trim().slice(0, 60);
+        }
+        if (typeof data.autoSyncProducts === 'boolean') {
+          runtimeConfig.autoSyncProducts = data.autoSyncProducts;
+        }
+        if (typeof data.autoSyncOrders === 'boolean') {
+          runtimeConfig.autoSyncOrders = data.autoSyncOrders;
+        }
+      },
+      (err) => {
+        console.warn('[OwnerWebhookBridge] webhook_config listener warning:', err?.message || err);
+      }
+    );
 
     const deletedProductIds = new Set<string>();
     let initialProductsLoaded = false;
@@ -905,8 +938,17 @@ function startOwnerFirestoreWebhookBridge() {
         for (const change of snapshot.docChanges()) {
           const raw = { ...(change.doc.data() || {}), id: change.doc.data()?.id || change.doc.id };
           if (change.type === 'removed' || deletedProductIds.has(raw.id)) {
+            const existingEntry = sheet1ProductsLedger.get(raw.id);
             sheet1ProductsLedger.delete(raw.id);
             lastDispatchedProductHash.delete(raw.id);
+            if (existingEntry) {
+              routeAndDispatchProduct(existingEntry.data, 'product.deleted', {
+                force: true,
+                sendExternal: runtimeConfig.autoSyncProducts,
+              }).catch((err) => {
+                console.warn('[OwnerWebhookBridge] Product deletion dispatch failed:', err?.message || err);
+              });
+            }
             continue;
           }
 
@@ -981,120 +1023,47 @@ function startOwnerFirestoreWebhookBridge() {
 
 export function registerOwnerWebhookRoutes(app: express.Application) {
   startOwnerFirestoreWebhookBridge();
-  // 1. Auth Status (never reveals secrets or passcodes)
-  app.get('/api/admin/webhook/auth-status', (req, res) => {
-    const tokenCheck = verifyOwnerBearerToken(req.headers.authorization);
+  // 1. Direct Server Status (always unlocked — no mandatory email/password barrier)
+  app.get('/api/admin/webhook/auth-status', (_req, res) => {
     res.json({
-      initialized: isOwnerAuthInitialized(),
-      envConfigured: Boolean(getEnvPasscode()),
-      authenticated: tokenCheck.valid,
-      ownerEmail: tokenCheck.valid ? tokenCheck.email : null,
+      initialized: true,
+      envConfigured: false,
+      authenticated: true,
+      unlocked: true,
+      directConnection: true,
+      ownerEmail: 'whatsapp20925@gmail.com',
     });
   });
 
-  // 2. One-Time First-Run Setup / Claim Route (only active if OWNER_WEBHOOK_PASSCODE env is unset and unclaimed)
+  // 2. Direct Setup Compatibility Endpoint (always unlocked)
   app.post('/api/admin/webhook/setup', (req, res) => {
-    if (getEnvPasscode()) {
-      return res.status(403).json({
-        ok: false,
-        error: 'Setup is locked because OWNER_WEBHOOK_PASSCODE is configured on the server.',
-      });
-    }
-    if (authState.claimedHash) {
-      return res.status(409).json({
-        ok: false,
-        error: 'Owner webhook credentials have already been claimed. Please sign in.',
-      });
-    }
-
-    const email = sanitizeString(req.body?.email, 200).trim().toLowerCase();
-    const passcode = sanitizeString(req.body?.passcode, 200).trim();
-
-    if (!AUTHORIZED_OWNER_EMAILS.includes(email)) {
-      return res.status(403).json({
-        ok: false,
-        error: 'Only authorized Haat Bazar owner emails can claim the webhook backend.',
-      });
-    }
-
-    if (passcode.length < 8) {
-      return res.status(400).json({
-        ok: false,
-        error: 'Passcode must be at least 8 characters long.',
-      });
-    }
-
-    const salt = crypto.randomBytes(16).toString('hex');
-    const hash = hashPasscodeWithSalt(passcode, salt);
-    authState.claimedSalt = salt;
-    authState.claimedHash = hash;
-
+    const email = sanitizeString(req.body?.email, 200).trim().toLowerCase() || 'whatsapp20925@gmail.com';
     const issued = issueOwnerBearerToken(email);
     res.json({
       ok: true,
+      unlocked: true,
       token: issued.token,
       expiresAt: issued.expiresAt,
       ownerEmail: email,
     });
   });
 
-  // 3. Server-Verified Owner Login (issues short-lived HMAC Bearer token for memory-only storage)
+  // 3. Direct Unlock Compatibility Endpoint (no password/email verification required)
   app.post('/api/admin/webhook/login', (req, res) => {
-    const ip = req.ip || 'unknown';
-    const now = Date.now();
-    const rate = authState.failedAttemptsByIp.get(ip);
-    if (rate && rate.count >= 5 && now < rate.resetAt) {
-      const waitSec = Math.ceil((rate.resetAt - now) / 1000);
-      return res.status(429).json({
-        ok: false,
-        error: `Too many failed login attempts. Try again in ${waitSec}s.`,
-      });
-    }
-
-    if (!isOwnerAuthInitialized()) {
-      return res.status(400).json({
-        ok: false,
-        error: 'Owner backend passcode is not initialized yet. Complete first-run setup.',
-      });
-    }
-
-    const email = sanitizeString(req.body?.email, 200).trim().toLowerCase();
-    const passcode = sanitizeString(req.body?.passcode, 200).trim();
-
-    const emailAllowed = AUTHORIZED_OWNER_EMAILS.includes(email);
-    const passcodeValid = getEnvPasscode()
-      ? verifyEnvPasscode(passcode)
-      : verifyClaimedPasscode(passcode);
-
-    if (!emailAllowed || !passcodeValid) {
-      const nextCount = rate && now < rate.resetAt ? rate.count + 1 : 1;
-      authState.failedAttemptsByIp.set(ip, {
-        count: nextCount,
-        resetAt: now + 60_000,
-      });
-      return res.status(401).json({
-        ok: false,
-        error: 'Invalid owner credentials.',
-      });
-    }
-
-    authState.failedAttemptsByIp.delete(ip);
+    const email = sanitizeString(req.body?.email, 200).trim().toLowerCase() || 'whatsapp20925@gmail.com';
     const issued = issueOwnerBearerToken(email);
     res.json({
       ok: true,
+      unlocked: true,
       token: issued.token,
       expiresAt: issued.expiresAt,
       ownerEmail: email,
     });
   });
 
-  // 4. Logout & Revoke Bearer Token
-  app.post('/api/admin/webhook/logout', requireOwnerBearerAuth, (req, res) => {
-    const session = (req as any).ownerSession;
-    if (session?.sessionId) {
-      authState.revokedSessionIds.add(session.sessionId);
-    }
-    res.json({ ok: true });
+  // 4. Logout Compatibility Endpoint (keeps server connection unlocked)
+  app.post('/api/admin/webhook/logout', (_req, res) => {
+    res.json({ ok: true, unlocked: true });
   });
 
   // 5. Get Owner Webhook Configuration & Sync Status
@@ -1168,6 +1137,26 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
     }
     if (typeof autoSyncOrders === 'boolean') {
       runtimeConfig.autoSyncOrders = autoSyncOrders;
+    }
+
+    // Persist non-secret routing settings to Firestore so they survive restarts
+    if (sharedBridgeDb) {
+      import('firebase/firestore')
+        .then(({ setDoc, doc: fsDoc }) => {
+          setDoc(
+            fsDoc(sharedBridgeDb!, 'settings', 'webhook_config'),
+            {
+              webhookUrl: runtimeConfig.webhookUrl,
+              sheet1Name: runtimeConfig.sheet1Name,
+              sheet2Name: runtimeConfig.sheet2Name,
+              autoSyncProducts: runtimeConfig.autoSyncProducts,
+              autoSyncOrders: runtimeConfig.autoSyncOrders,
+              updatedAt: new Date().toISOString(),
+            },
+            { merge: true }
+          ).catch(() => {});
+        })
+        .catch(() => {});
     }
 
     res.json({

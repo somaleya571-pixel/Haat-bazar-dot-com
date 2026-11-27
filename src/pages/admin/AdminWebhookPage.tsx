@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Webhook,
-  Lock,
   ShieldCheck,
   FileSpreadsheet,
   Package,
@@ -10,18 +9,14 @@ import {
   Download,
   RefreshCw,
   CheckCircle2,
-  AlertTriangle,
-  KeyRound,
   Send,
   Eye,
   EyeOff,
   Terminal,
   ArrowRight,
   RotateCcw,
-  LogOut,
   Check,
   Code2,
-  ShieldAlert,
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 
@@ -100,24 +95,8 @@ export const AdminWebhookPage: React.FC = () => {
   const {
     products,
     orders,
-    ownerSession,
-    adminWebhookToken,
-    setAdminWebhookToken,
     showToast,
   } = useShop();
-
-  // Auth gate state (token lives in React memory ONLY)
-  const [authStatusLoading, setAuthStatusLoading] = useState(true);
-  const [isInitialized, setIsInitialized] = useState(false);
-  const [envConfigured, setEnvConfigured] = useState(false);
-  const [authEmail, setAuthEmail] = useState(
-    ownerSession?.adminEmail || 'tanzilahammed130@gmail.com'
-  );
-  const [authPasscode, setAuthPasscode] = useState('');
-  const [confirmPasscode, setConfirmPasscode] = useState('');
-  const [showPasscode, setShowPasscode] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
 
   // Dashboard data state
   const [config, setConfig] = useState<WebhookConfigState>({
@@ -148,46 +127,13 @@ export const AdminWebhookPage: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
 
-  const checkAuthStatus = useCallback(async () => {
-    setAuthStatusLoading(true);
-    try {
-      const headers: Record<string, string> = {};
-      if (adminWebhookToken) {
-        headers.Authorization = `Bearer ${adminWebhookToken}`;
-      }
-      const res = await fetch('/api/admin/webhook/auth-status', { headers });
-      const data = await res.json();
-      setIsInitialized(Boolean(data.initialized));
-      setEnvConfigured(Boolean(data.envConfigured));
-      if (adminWebhookToken && !data.authenticated) {
-        setAdminWebhookToken(null);
-      }
-    } catch {
-      // ignore transient network check
-    } finally {
-      setAuthStatusLoading(false);
-    }
-  }, [adminWebhookToken, setAdminWebhookToken]);
-
-  useEffect(() => {
-    checkAuthStatus();
-  }, [checkAuthStatus]);
-
   const loadWebhookDashboardData = useCallback(async () => {
-    if (!adminWebhookToken) return;
-    const headers = { Authorization: `Bearer ${adminWebhookToken}` };
-
     try {
       const [cfgRes, logsRes, scriptRes] = await Promise.all([
-        fetch('/api/admin/webhook/config', { headers }),
-        fetch('/api/admin/webhook/logs', { headers }),
-        fetch('/api/admin/webhook/script', { headers }),
+        fetch('/api/admin/webhook/config'),
+        fetch('/api/admin/webhook/logs'),
+        fetch('/api/admin/webhook/script'),
       ]);
-
-      if (cfgRes.status === 401 || logsRes.status === 401) {
-        setAdminWebhookToken(null);
-        return;
-      }
 
       const cfgData = await cfgRes.json();
       if (cfgData.ok && cfgData.config) {
@@ -213,83 +159,24 @@ export const AdminWebhookPage: React.FC = () => {
     } catch {
       showToast('ওয়েববুক সার্ভারের সাথে সংযোগ করতে সমস্যা হয়েছে');
     }
-  }, [adminWebhookToken, setAdminWebhookToken, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
-    if (adminWebhookToken) {
+    loadWebhookDashboardData();
+    const timer = setInterval(() => {
       loadWebhookDashboardData();
-    }
-  }, [adminWebhookToken, loadWebhookDashboardData]);
-
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-
-    if (!isInitialized && !envConfigured) {
-      if (authPasscode.length < 8) {
-        setAuthError('পাসকোড কমপক্ষে ৮ অক্ষরের হতে হবে।');
-        return;
-      }
-      if (authPasscode !== confirmPasscode) {
-        setAuthError('দুটি পাসকোড মেলেনি।');
-        return;
-      }
-    }
-
-    setIsAuthSubmitting(true);
-    try {
-      const endpoint = !isInitialized && !envConfigured
-        ? '/api/admin/webhook/setup'
-        : '/api/admin/webhook/login';
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: authEmail,
-          passcode: authPasscode,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.ok || !data.token) {
-        setAuthError(data.error || 'অথেনটিকেশন ব্যর্থ হয়েছে।');
-        return;
-      }
-
-      setAdminWebhookToken(data.token);
-      setAuthPasscode('');
-      setConfirmPasscode('');
-      setIsInitialized(true);
-      showToast('ওনার ওয়েববুক ব্যাকএন্ড সফলভাবে আনলক হয়েছে');
-    } catch {
-      setAuthError('সার্ভারের সাথে সংযোগ করা যায়নি।');
-    } finally {
-      setIsAuthSubmitting(false);
-    }
-  };
-
-  const handleLockTerminal = async () => {
-    if (adminWebhookToken) {
-      await fetch('/api/admin/webhook/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${adminWebhookToken}` },
-      }).catch(() => {});
-    }
-    setAdminWebhookToken(null);
-    showToast('ওয়েববুক টার্মিনাল লক করা হয়েছে');
-  };
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [loadWebhookDashboardData]);
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminWebhookToken) return;
     setIsSavingConfig(true);
     try {
       const res = await fetch('/api/admin/webhook/config', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminWebhookToken}`,
         },
         body: JSON.stringify({
           webhookUrl: urlInput.trim(),
@@ -315,7 +202,6 @@ export const AdminWebhookPage: React.FC = () => {
   };
 
   const handleRotateSecret = async () => {
-    if (!adminWebhookToken) return;
     if (!window.confirm('আপনি কি নতুন HMAC সিকিউরিটি সিক্রেট তৈরি করতে চান? এটি Google Apps Script-এও আপডেট করতে হবে।')) {
       return;
     }
@@ -324,7 +210,6 @@ export const AdminWebhookPage: React.FC = () => {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminWebhookToken}`,
         },
         body: JSON.stringify({ rotateSecret: true }),
       });
@@ -339,7 +224,7 @@ export const AdminWebhookPage: React.FC = () => {
   };
 
   const handleSyncProductsToSheet1 = async () => {
-    if (!adminWebhookToken || products.length === 0) return;
+    if (products.length === 0) return;
     setIsSyncing(true);
     try {
       const events = products.slice(0, 100).map((product) => ({
@@ -350,13 +235,12 @@ export const AdminWebhookPage: React.FC = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminWebhookToken}`,
         },
         body: JSON.stringify({ events, force: true }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
-        showToast(`${data.processed}টি পণ্য Sheet 1 (${config.sheet1Name})-এ রাউট হয়েছে`);
+        showToast(`${data.processed}টি পণ্য Sheet 1 (${config.sheet1Name})-এ সরাসরি সিঙ্ক হয়েছে`);
         await loadWebhookDashboardData();
       } else {
         showToast(data.error || 'পণ্য সিঙ্ক ব্যর্থ হয়েছে');
@@ -369,7 +253,7 @@ export const AdminWebhookPage: React.FC = () => {
   };
 
   const handleSyncOrdersToSheet2 = async () => {
-    if (!adminWebhookToken || orders.length === 0) return;
+    if (orders.length === 0) return;
     setIsSyncing(true);
     try {
       const events = orders.slice(0, 100).map((order) => ({
@@ -380,13 +264,12 @@ export const AdminWebhookPage: React.FC = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminWebhookToken}`,
         },
         body: JSON.stringify({ events, force: true }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
-        showToast(`${data.processed}টি অর্ডার Sheet 2 (${config.sheet2Name})-এ রাউট হয়েছে`);
+        showToast(`${data.processed}টি অর্ডার Sheet 2 (${config.sheet2Name})-এ সরাসরি সিঙ্ক হয়েছে`);
         await loadWebhookDashboardData();
       } else {
         showToast(data.error || 'অর্ডার সিঙ্ক ব্যর্থ হয়েছে');
@@ -399,27 +282,25 @@ export const AdminWebhookPage: React.FC = () => {
   };
 
   const handleTestPing = async () => {
-    if (!adminWebhookToken) return;
     setIsTesting(true);
     try {
       const res = await fetch('/api/admin/webhook/test', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${adminWebhookToken}` },
       });
       const data = await res.json();
       if (data.ok) {
         const status = data.log?.status;
         if (status === 'delivered') {
-          showToast('ওয়েববুক টেস্ট সফল! Sheet 1 ও Sheet 2 যাচাই হয়েছে।');
+          showToast('সরাসরি n8n কানেকশন সচল! Sheet 1 ও Sheet 2 প্রস্তুত।');
         } else if (status === 'staged_only') {
-          showToast('ওনার ব্যাকএন্ড সক্রিয় (বাহ্যিক Apps Script URL এখনো যোগ করা হয়নি)');
+          showToast('ওনার ব্যাকএন্ড সক্রিয় (ওয়েববুক URL যোগ করা হয়নি)');
         } else {
-          showToast(`ওয়েববুক টেস্ট ব্যর্থ: ${data.log?.error || 'Check URL/Secret'}`);
+          showToast(`সিঙ্ক ত্রুটি: ${data.log?.error || 'Check URL'}`);
         }
         await loadWebhookDashboardData();
       }
     } catch {
-      showToast('টেস্ট পিং পাঠানো যায়নি');
+      showToast('সার্ভার কানেকশন চেক করা যায়নি');
     } finally {
       setIsTesting(false);
     }
@@ -453,132 +334,7 @@ export const AdminWebhookPage: React.FC = () => {
     setTimeout(() => setCopiedSecret(false), 2000);
   };
 
-  // LOCKED / OWNER AUTHENTICATION VIEW
-  if (!adminWebhookToken) {
-    return (
-      <div className="max-w-lg mx-auto my-8 space-y-5 viewport-padding-safe">
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#E2E8F0] shadow-sm space-y-5">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
-              <Lock className="w-6 h-6 text-[#006B35]" />
-            </div>
-            <div>
-              <h1 className="text-lg font-black text-[#17231B]">
-                ওনার ওয়েববুক ও শিট রাউটিং ব্যাকএন্ড
-              </h1>
-              <p className="text-xs text-slate-500">
-                Owner-Only Webhook Engine • Customers cannot access or trigger sync
-              </p>
-            </div>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 space-y-1">
-            <p className="font-bold flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#006B35]" />
-              <span>কঠোর নিরাপত্তা ও ডেটা বিচ্ছিন্নতা (Strict Isolation)</span>
-            </p>
-            <p className="text-[11px] leading-relaxed text-emerald-800">
-              {!isInitialized && !envConfigured
-                ? 'প্রথমবার ওনার ব্যাকএন্ড সেটআপ: আপনার প্রাইভেট ওয়েববুক পাসকোড সেট করুন (কমপক্ষে ৮ অক্ষর)। এটি কেবল সার্ভার-ভেরিফায়েড মেমোরি টোকেন ইস্যু করে।'
-                : 'সার্ভার-ভেরিফায়েড ওনার পাসকোড দিয়ে প্রবেশ করুন। সেশন টোকেন কেবল ব্রাউজার মেমোরিতে থাকবে (কাস্টমার বা localStorage-এ সংরক্ষণ হয় না)।'}
-            </p>
-          </div>
-
-          {authError && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{authError}</span>
-            </div>
-          )}
-
-          {authStatusLoading ? (
-            <div className="py-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-              <RefreshCw className="w-4 h-4 animate-spin text-[#006B35]" />
-              <span>সার্ভার স্টেটাস যাচাই হচ্ছে...</span>
-            </div>
-          ) : (
-            <form onSubmit={handleAuthSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  অনুমোদিত ওনার ইমেইল (Owner Email)
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#006B35]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {!isInitialized && !envConfigured
-                    ? 'নতুন ওনার ওয়েববুক পাসকোড তৈরি করুন (Min 8 chars)'
-                    : 'ওনার ওয়েববুক পাসকোড'}
-                </label>
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={showPasscode ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    value={authPasscode}
-                    onChange={(e) => setAuthPasscode(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#006B35]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPasscode(!showPasscode)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  >
-                    {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              {!isInitialized && !envConfigured && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    পাসকোড নিশ্চিত করুন (Confirm Passcode)
-                  </label>
-                  <input
-                    type={showPasscode ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    value={confirmPasscode}
-                    onChange={(e) => setConfirmPasscode(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#006B35]"
-                  />
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={isAuthSubmitting}
-                className="w-full py-3 bg-[#006B35] hover:bg-[#005229] text-white text-xs font-bold rounded-xl shadow-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {isAuthSubmitting ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : (
-                  <ShieldCheck className="w-4 h-4" />
-                )}
-                <span>
-                  {!isInitialized && !envConfigured
-                    ? 'ওনার ওয়েববুক পাসকোড সেট ও আনলক করুন'
-                    : 'সার্ভার-ভেরিফায়েড টার্মিনাল আনলক করুন'}
-                </span>
-              </button>
-            </form>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // AUTHENTICATED OWNER WEBHOOK & ROUTING HUB
+  // DIRECT UNLOCKED OWNER WEBHOOK & ROUTING HUB
   return (
     <div className="space-y-6 viewport-padding-safe pb-28 sm:pb-12">
       {/* Header */}
@@ -591,11 +347,11 @@ export const AdminWebhookPage: React.FC = () => {
             </h1>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#006B35] text-[11px] font-bold">
               <ShieldCheck className="w-3.5 h-3.5" />
-              Owner-Only Backend Active
+              Unlocked • Direct Server Connection
             </span>
           </div>
           <p className="text-xs text-[#64748B]">
-            পণ্য আপলোড (ছবি ও ডিসকাউন্টসহ) → প্রথম শিট ({config.sheet1Name}) এবং সকল অর্ডার → দ্বিতীয় শিট ({config.sheet2Name})-এ কঠোরভাবে পৃথক করে পাঠায়।
+            পণ্য যুক্ত বা আপডেট সেভ করার সাথে সাথে সরাসরি n8n দিয়ে প্রথম শিট ({config.sheet1Name}) এবং সকল অর্ডার → দ্বিতীয় শিট ({config.sheet2Name})-এ তাৎক্ষণিক অটো-সিঙ্ক হয়।
           </p>
         </div>
 
@@ -606,13 +362,6 @@ export const AdminWebhookPage: React.FC = () => {
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>রিফ্রেশ</span>
-          </button>
-          <button
-            onClick={handleLockTerminal}
-            className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700 flex items-center gap-1.5 cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>টার্মিনাল লক</span>
           </button>
         </div>
       </div>
@@ -673,21 +422,21 @@ export const AdminWebhookPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Security & Customer Isolation Card */}
+        {/* Direct Real-Time Sync Status Card */}
         <div className="bg-[#17231B] text-white rounded-3xl p-5 border border-emerald-900 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold border border-emerald-500/30">
-              <ShieldAlert className="w-3.5 h-3.5" />
-              ZERO CUSTOMER ACCESS
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              DIRECT REAL-TIME SYNC
             </span>
-            <span className="text-[11px] font-mono text-emerald-300">HMAC-SHA256</span>
+            <span className="text-[11px] font-mono text-emerald-300">ALWAYS UNLOCKED</span>
           </div>
           <div>
             <h3 className="font-bold text-sm text-white">
-              কাস্টমার অ্যাক্সেস ও ট্রিগার সম্পূর্ণ বন্ধ
+              পণ্য সেভ করা মাত্রই সরাসরি n8n → Google Sheets সিঙ্ক
             </h3>
             <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
-              সকল <code className="text-emerald-300">/api/admin/webhook/*</code> রুট সার্ভার-সাইড Owner Bearer টোকেন ছাড়া <code className="text-rose-300">401 Unauthorized</code> রিটার্ন করে। কাস্টমার ব্রাউজার থেকে সিঙ্ক দেখা বা ট্রিগার করা অসম্ভব।
+              কোনো ইমেইল বা পাসওয়ার্ড যাচাই ছাড়াই <code className="text-emerald-300">/api/admin/webhook/*</code> সরাসরি সচল। পণ্য আপলোড/আপডেট সেভ করামাত্র তাৎক্ষণিক লাইভ n8n ওয়েববুকে ডেটা পৌঁছে যায়।
             </p>
           </div>
           <button
@@ -696,7 +445,7 @@ export const AdminWebhookPage: React.FC = () => {
             className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {isTesting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-            <span>ওয়েববুক কানেকশন টেস্ট পিং পাঠান</span>
+            <span>সরাসরি কানেকশন যাচাই করুন</span>
           </button>
         </div>
       </div>
@@ -710,7 +459,7 @@ export const AdminWebhookPage: React.FC = () => {
               <span>ওয়েববুক এন্ডপয়েন্ট ও শিট ম্যাপিং কনফিগারেশন</span>
             </h2>
             <p className="text-xs text-slate-500">
-              n8n Webhook URL (যেমন: <code className="bg-slate-100 px-1 rounded">https://haatbazar.app.n8n.cloud/webhook-test/haatbazar-store-events</code>) অথবা Google Apps Script Web App URL যুক্ত করুন।
+              লাইভ n8n Webhook URL (যেমন: <code className="bg-slate-100 px-1 rounded">https://haatbazar.app.n8n.cloud/webhook/haatbazar-store-events</code>) অথবা Google Apps Script Web App URL যুক্ত করুন।
             </p>
           </div>
           <span
@@ -720,25 +469,25 @@ export const AdminWebhookPage: React.FC = () => {
                 : 'bg-amber-50 text-amber-800 border-amber-200'
             }`}
           >
-            {config.hasWebhookUrl ? 'External Webhook Connected' : 'Owner Backend Staging Mode'}
+            {config.hasWebhookUrl ? 'Direct Live Webhook Connected' : 'Server Staging Mode'}
           </span>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Webhook Target URL — n8n / Apps Script (HTTPS Only)
+              Webhook Target URL — Live n8n / Apps Script (HTTPS)
             </label>
             <input
               type="url"
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
-              placeholder="https://haatbazar.app.n8n.cloud/webhook-test/haatbazar-store-events"
+              placeholder="https://haatbazar.app.n8n.cloud/webhook/haatbazar-store-events"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#006B35]"
             />
             {urlInput.includes('/webhook-test/') && (
               <p className="text-[11px] text-amber-700 mt-1">
-                টিপস: n8n-এ <code className="font-mono">/webhook-test/</code> URL শুধুমাত্র তখন কাজ করে যখন n8n-এ "Listen for test event" চালু থাকে; স্থায়ী অটোমেশনের জন্য ওয়ার্কফ্লো Active করে <code className="font-mono">/webhook/</code> URL ব্যবহার করুন।
+                টিপস: সরাসরি অটোমেটিক সিঙ্কের জন্য লাইভ <code className="font-mono">/webhook/haatbazar-store-events</code> রুট ব্যবহার করুন (টেস্ট রাউট নয়)।
               </p>
             )}
           </div>

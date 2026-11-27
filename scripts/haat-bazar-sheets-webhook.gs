@@ -86,17 +86,12 @@ function doPost(e) {
     var payload = JSON.parse(e.postData.contents);
     var secret = PropertiesService.getScriptProperties().getProperty('WEBHOOK_SECRET');
 
-    if (!secret || secret === 'REPLACE_WITH_YOUR_SECRET_FROM_ADMIN_DASHBOARD') {
-      return jsonResponse_({
-        ok: false,
-        error: 'WEBHOOK_SECRET is not configured in Apps Script Properties.'
-      });
-    }
-
-    // 1. Verify HMAC-SHA256 Signature & Timestamp Freshness & Replay Nonce
-    var authCheck = verifySignedEnvelope_(payload, secret);
-    if (!authCheck.valid) {
-      return jsonResponse_({ ok: false, error: authCheck.error });
+    // Verify HMAC signature only if WEBHOOK_SECRET has been explicitly configured
+    if (secret && secret !== 'REPLACE_WITH_YOUR_SECRET_FROM_ADMIN_DASHBOARD') {
+      var authCheck = verifySignedEnvelope_(payload, secret);
+      if (!authCheck.valid) {
+        return jsonResponse_({ ok: false, error: authCheck.error });
+      }
     }
 
     // 2. Strict Data Routing: Separate Products (Sheet 1) and Orders (Sheet 2)
