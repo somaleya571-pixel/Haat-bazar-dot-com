@@ -15,6 +15,7 @@ import { AdminActivityLogsPage } from './admin/AdminActivityLogsPage';
 import { AdminSettingsPage } from './admin/AdminSettingsPage';
 import { AdminWebsitePage } from './admin/AdminWebsitePage';
 import { AdminProfilePage } from './admin/AdminProfilePage';
+import { AdminWebhookPage } from './admin/AdminWebhookPage';
 import { AdminLoginPage } from './admin/AdminLoginPage';
 
 export const AdminDashboardPage: React.FC = () => {
@@ -64,6 +65,8 @@ export const AdminDashboardPage: React.FC = () => {
         return <AdminSettingsPage />;
       case 'website':
         return <AdminWebsitePage />;
+      case 'webhooks':
+        return <AdminWebhookPage />;
       case 'profile':
         return <AdminProfilePage />;
       default:

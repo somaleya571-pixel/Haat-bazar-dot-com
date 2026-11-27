@@ -34,6 +34,7 @@ export type AdminMenuTab =
   | 'activity-logs'
   | 'settings'
   | 'website'
+  | 'webhooks'
   | 'profile';
 
 export type AdminRole = 'Super Admin' | 'Admin' | 'Sub-Admin' | 'Authorized Staff';

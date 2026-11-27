@@ -29,6 +29,7 @@ import {
   ChevronLeft,
   Sun,
   Moon,
+  Webhook,
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { AdminMenuTab } from '../../types';
@@ -64,6 +65,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     logoutAdmin,
     showToast,
     ownerSession,
+    adminWebhookToken,
+    setAdminWebhookToken,
+    dispatchAdminWebhookEvent,
     triggerSimulatedConcurrentSession,
     theme,
     toggleTheme,
@@ -91,6 +95,57 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);
   }, []);
+
+  // Owner-only background sync: when Owner Webhook Terminal is unlocked in memory,
+  // capture any unsynced products (Sheet 1) and incoming customer orders (Sheet 2).
+  useEffect(() => {
+    if (!adminWebhookToken || !ownerSession) return;
+    let cancelled = false;
+
+    const syncUnsynced = async () => {
+      try {
+        const res = await fetch('/api/admin/webhook/config', {
+          headers: { Authorization: `Bearer ${adminWebhookToken}` },
+        });
+        if (res.status === 401) {
+          setAdminWebhookToken(null);
+          return;
+        }
+        const data = await res.json();
+        if (cancelled || !data.ok) return;
+
+        const syncedProductIds = new Set<string>(data.stats?.syncedProductIds || []);
+        const syncedOrderIds = new Set<string>(data.stats?.syncedOrderIds || []);
+        const events: Array<{ eventType: string; product?: any; order?: any }> = [];
+
+        if (data.config?.autoSyncProducts) {
+          for (const p of products) {
+            if (!syncedProductIds.has(p.id)) {
+              events.push({ eventType: 'product.uploaded', product: p });
+            }
+          }
+        }
+        if (data.config?.autoSyncOrders) {
+          for (const o of orders) {
+            if (!syncedOrderIds.has(o.id)) {
+              events.push({ eventType: 'order.created', order: o });
+            }
+          }
+        }
+
+        if (events.length > 0 && !cancelled) {
+          await dispatchAdminWebhookEvent(events.slice(0, 50));
+        }
+      } catch {
+        // Silent retry on next admin change
+      }
+    };
+
+    syncUnsynced();
+    return () => {
+      cancelled = true;
+    };
+  }, [adminWebhookToken, ownerSession, products, orders, setAdminWebhookToken, dispatchAdminWebhookEvent]);
 
   const pendingOrdersCount = orders.filter(
     (o) => o.status === 'Pending' || o.status === 'New Order'
@@ -187,6 +242,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       labelEn: 'Website Management',
       icon: Globe,
       section: 'growth',
+    },
+    {
+      id: 'webhooks',
+      labelBn: 'ওয়েববুক ও শিট সিঙ্ক',
+      labelEn: 'Webhook & Sheet Routing',
+      icon: Webhook,
+      badge: () => (adminWebhookToken ? 'LIVE' : 'LOCKED'),
+      badgeColor: adminWebhookToken
+        ? 'bg-emerald-100 text-emerald-800'
+        : 'bg-slate-100 text-slate-600',
+      section: 'system',
     },
 
     // 4. Assistance & Audit

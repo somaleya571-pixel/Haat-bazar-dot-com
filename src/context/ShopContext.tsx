@@ -198,6 +198,11 @@ interface ShopContextType {
   updateAdminProfile: (updated: Partial<AdminProfile>) => void;
   isAdminLoggedIn: boolean;
   ownerSession: OwnerActiveSession | null;
+  adminWebhookToken: string | null;
+  setAdminWebhookToken: (token: string | null) => void;
+  dispatchAdminWebhookEvent: (
+    events: Array<{ eventType: string; product?: Product; order?: Order }>
+  ) => Promise<void>;
   sessionConflictReason: string | null;
   clearSessionConflict: () => void;
   loginAdmin: (email?: string, password?: string, role?: AdminRole) => { success: boolean; error?: string };
@@ -321,6 +326,32 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const saved = safeStorage.getItem(OWNER_SESSION_STORAGE_KEY);
     return Boolean(saved);
   });
+
+  // Server-issued Owner Webhook Bearer token — strictly held in React memory ONLY (never in localStorage/sessionStorage)
+  const [adminWebhookToken, setAdminWebhookToken] = useState<string | null>(null);
+
+  const dispatchAdminWebhookEvent = async (
+    events: Array<{ eventType: string; product?: Product; order?: Order }>
+  ): Promise<void> => {
+    if (!isAdminLoggedIn || !ownerSession || !adminWebhookToken || events.length === 0) {
+      return;
+    }
+    try {
+      const resp = await fetch('/api/admin/webhook/dispatch', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminWebhookToken}`,
+        },
+        body: JSON.stringify({ events }),
+      });
+      if (resp.status === 401) {
+        setAdminWebhookToken(null);
+      }
+    } catch {
+      // Non-blocking background sync inside owner session
+    }
+  };
 
   // Cross-Tab & Multi-Device Single Session Enforcement via BroadcastChannel & Storage Event
   useEffect(() => {
@@ -462,6 +493,13 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logoutAdmin = () => {
+    if (adminWebhookToken) {
+      fetch('/api/admin/webhook/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminWebhookToken}` },
+      }).catch(() => {});
+    }
+    setAdminWebhookToken(null);
     setIsAdminLoggedIn(false);
     setOwnerSession(null);
     safeStorage.removeItem(OWNER_SESSION_STORAGE_KEY);
@@ -630,6 +668,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     logActivity('Product Updated', 'Products', `Updated product: ${updated.nameBn} (৳${updated.regularPrice})`, updated.id);
+    dispatchAdminWebhookEvent([{ eventType: 'product.updated', product: updated }]);
     showToast(language === 'bn' ? 'পণ্য সফলভাবে আপডেট ও ডাটাবেজে সিঙ্ক হয়েছে' : 'Product updated and synced');
   };
 
@@ -654,6 +693,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     logActivity('Product Added', 'Products', `Created new product: ${product.nameBn}`, product.id);
+    dispatchAdminWebhookEvent([{ eventType: 'product.uploaded', product }]);
     showToast(language === 'bn' ? 'নতুন পণ্য তালিকাভুক্ত ও ডাটাবেজে সিঙ্ক হয়েছে' : 'New product listed and synced');
   };
 
@@ -1737,6 +1777,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
           handleFirestoreError(err, OperationType.WRITE, `orders/${orderId}`);
         });
 
+        dispatchAdminWebhookEvent([{ eventType: 'order.status_changed', order: targetUpdated }]);
+
         return targetUpdated;
       })
     );
@@ -1762,6 +1804,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setDoc(doc(db, 'orders', orderId), target, { merge: true }).catch((err) => {
           handleFirestoreError(err, OperationType.WRITE, `orders/${orderId}`);
         });
+        dispatchAdminWebhookEvent([{ eventType: 'order.updated', order: target }]);
       }
       return updated;
     });
@@ -1778,6 +1821,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setDoc(doc(db, 'orders', orderId), target, { merge: true }).catch((err) => {
           handleFirestoreError(err, OperationType.WRITE, `orders/${orderId}`);
         });
+        dispatchAdminWebhookEvent([{ eventType: 'order.payment_verified', order: target }]);
       }
       return updated;
     });
@@ -2079,6 +2123,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateAdminProfile,
         isAdminLoggedIn,
         ownerSession,
+        adminWebhookToken,
+        setAdminWebhookToken,
+        dispatchAdminWebhookEvent,
         sessionConflictReason,
         clearSessionConflict,
         loginAdmin,
