@@ -26,6 +26,13 @@ import {
   isValidEnglishName,
   normalizeDigitsWithoutLeadingZeros,
 } from './productValidation.js';
+import {
+  isJsonContentType,
+  normalizeWebhookUrl,
+  generateManagedWebhookSecret,
+  computeHmacSha256Hex,
+  buildClientWebhookEnvelope,
+} from './webhookClient.js';
 
 test('calculateEffectivePrice applies discount when within active dates', () => {
   const now = new Date('2026-11-06T12:00:00Z');
@@ -178,3 +185,35 @@ test('productValidation enforces Bengali/English separation, Title Case, and str
   assert.equal(normalizeDigitsWithoutLeadingZeros('০৮', { max: 100 }), '8');
   assert.equal(normalizeDigitsWithoutLeadingZeros('150', { max: 100 }), '100');
 });
+
+test('webhookClient detects HTML SPA fallback vs JSON and builds signed Sheet 1/2 envelopes', async () => {
+  assert.equal(isJsonContentType('application/json; charset=utf-8'), true);
+  assert.equal(isJsonContentType('text/html; charset=utf-8'), false);
+  assert.equal(isJsonContentType(null), false);
+
+  assert.equal(
+    normalizeWebhookUrl('https://haatbazar.app.n8n.cloud/webhook-test/haatbazar-store-events', true),
+    'https://haatbazar.app.n8n.cloud/webhook/haatbazar-store-events'
+  );
+
+  const secret = generateManagedWebhookSecret();
+  assert.ok(secret.startsWith('hb_sec_'));
+  assert.ok(secret.length >= 40);
+
+  const hex = await computeHmacSha256Hex(secret, 'test-payload');
+  assert.match(hex, /^[0-9a-f]{64}$/);
+
+  const env = await buildClientWebhookEnvelope({
+    eventType: 'product.uploaded',
+    route: 'SHEET_1_PRODUCTS',
+    dataObj: { id: 'p-1', name: 'Organic Honey', nameBn: 'খাঁটি মধু', regularPrice: 500, discountPercentage: 10, effectivePrice: 450 },
+    webhookSecret: secret,
+    sheet1Name: 'Products',
+    sheet2Name: 'Orders',
+  });
+  assert.equal(env.targetSheetNumber, 1);
+  assert.equal(env.targetSheetName, 'Products');
+  assert.equal(env.sheetRow.productId, 'p-1');
+  assert.match(env.auth.signature, /^[0-9a-f]{64}$/);
+});
+

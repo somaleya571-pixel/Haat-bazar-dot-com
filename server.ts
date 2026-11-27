@@ -1,5 +1,6 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
@@ -12,8 +13,22 @@ const __dirname = path.dirname(__filename);
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+  const distPath = path.resolve(__dirname, 'dist');
+  const hasDistBuild = fs.existsSync(path.resolve(distPath, 'index.html'));
   const isProduction = process.env.NODE_ENV === 'production';
+
+  // CORS support for unlocked webhook/health endpoints so static/edge deployments (e.g. workers.dev) can connect
+  app.use(['/api/health', '/api/admin/webhook'], (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    next();
+  });
 
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true, limit: '2mb' }));
@@ -265,6 +280,33 @@ async function startServer() {
     `);
   });
 
+  // Server Health & Environment Diagnostics Endpoint
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'haat-bazar-server',
+      mode: isProduction ? 'production' : 'development',
+      port: PORT,
+      nodeVersion: process.version,
+      hasDistBuild,
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+      env: {
+        hasAppUrl: Boolean(process.env.APP_URL?.trim()),
+        hasWebhookUrl: Boolean(process.env.OWNER_WEBHOOK_URL?.trim()),
+        hasWebhookSecret: Boolean(process.env.OWNER_WEBHOOK_SECRET?.trim()),
+      },
+    });
+  });
+
+  // Ensure unmatched /api/* endpoints return JSON 404 rather than HTML SPA fallback
+  app.all('/api/*', (req, res) => {
+    res.status(404).json({
+      ok: false,
+      error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+    });
+  });
+
   // --- Vite Middleware in Dev / Static Serving in Production ---
   if (!isProduction) {
     const vite = await createViteServer({
@@ -273,15 +315,33 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(distPath, 'index.html'));
-    });
+    if (hasDistBuild) {
+      app.use(
+        express.static(distPath, {
+          maxAge: '1h',
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            }
+          },
+        })
+      );
+      app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.sendFile(path.resolve(distPath, 'index.html'));
+      });
+    } else {
+      app.get('*', (_req, res) => {
+        res.status(503).json({
+          ok: false,
+          error: 'Production build not found in dist/. Run "npm run build" before starting in production mode.',
+        });
+      });
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Haat Bazar Server running on http://0.0.0.0:${PORT}`);
+    console.log(`Haat Bazar Server (${isProduction ? 'production' : 'development'}) running on http://0.0.0.0:${PORT}`);
   });
 }
 

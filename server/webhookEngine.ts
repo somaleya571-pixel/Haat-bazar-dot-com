@@ -113,6 +113,7 @@ interface OwnerAuthState {
 interface WebhookRuntimeConfig {
   webhookUrl: string;
   webhookSecret: string;
+  secretSource: 'environment_variable' | 'managed_config' | 'auto_generated';
   sheet1Name: string;
   sheet2Name: string;
   autoSyncProducts: boolean;
@@ -129,9 +130,12 @@ const authState: OwnerAuthState = {
 const DEFAULT_OWNER_WEBHOOK_URL =
   'https://haatbazar.app.n8n.cloud/webhook/haatbazar-store-events';
 
+const envSecret = (process.env.OWNER_WEBHOOK_SECRET || '').trim();
+
 const runtimeConfig: WebhookRuntimeConfig = {
   webhookUrl: (process.env.OWNER_WEBHOOK_URL || DEFAULT_OWNER_WEBHOOK_URL).trim(),
-  webhookSecret: (process.env.OWNER_WEBHOOK_SECRET || '').trim() || crypto.randomBytes(24).toString('hex'),
+  webhookSecret: envSecret || `hb_sec_${crypto.randomBytes(20).toString('hex')}`,
+  secretSource: envSecret ? 'environment_variable' : 'auto_generated',
   sheet1Name: (process.env.OWNER_WEBHOOK_SHEET1_NAME || 'Products').trim() || 'Products',
   sheet2Name: (process.env.OWNER_WEBHOOK_SHEET2_NAME || 'Orders').trim() || 'Orders',
   autoSyncProducts: true,
@@ -857,14 +861,48 @@ function startOwnerFirestoreWebhookBridge() {
     const bridgeDb = getFirestore(bridgeApp, firebaseConfig.firestoreDatabaseId);
     sharedBridgeDb = bridgeDb;
 
-    // Load persisted non-secret webhook routing config if present
+    // Load persisted webhook routing config & managed secret if present
     onSnapshot(
       doc(bridgeDb, 'settings', 'webhook_config'),
       (snap) => {
-        if (!snap.exists()) return;
+        if (!snap.exists()) {
+          // Bootstrap initial managed config in Firestore so edge/workers deployments share the exact same secret & URL
+          import('firebase/firestore')
+            .then(({ setDoc, doc: fsDoc }) => {
+              setDoc(
+                fsDoc(bridgeDb, 'settings', 'webhook_config'),
+                {
+                  webhookUrl: runtimeConfig.webhookUrl,
+                  webhookSecret: runtimeConfig.webhookSecret,
+                  sheet1Name: runtimeConfig.sheet1Name,
+                  sheet2Name: runtimeConfig.sheet2Name,
+                  autoSyncProducts: runtimeConfig.autoSyncProducts,
+                  autoSyncOrders: runtimeConfig.autoSyncOrders,
+                  updatedAt: new Date().toISOString(),
+                },
+                { merge: true }
+              ).catch(() => {});
+            })
+            .catch(() => {});
+          return;
+        }
         const data = snap.data() || {};
         if (typeof data.webhookUrl === 'string' && data.webhookUrl.trim()) {
           runtimeConfig.webhookUrl = data.webhookUrl.trim();
+        }
+        if (!envSecret && typeof data.webhookSecret === 'string' && data.webhookSecret.trim().length >= 8) {
+          runtimeConfig.webhookSecret = data.webhookSecret.trim();
+          runtimeConfig.secretSource = 'managed_config';
+        } else if (!envSecret && !data.webhookSecret) {
+          import('firebase/firestore')
+            .then(({ setDoc, doc: fsDoc }) => {
+              setDoc(
+                fsDoc(bridgeDb, 'settings', 'webhook_config'),
+                { webhookSecret: runtimeConfig.webhookSecret, updatedAt: new Date().toISOString() },
+                { merge: true }
+              ).catch(() => {});
+            })
+            .catch(() => {});
         }
         if (typeof data.sheet1Name === 'string' && data.sheet1Name.trim()) {
           runtimeConfig.sheet1Name = data.sheet1Name.trim().slice(0, 60);
@@ -1027,7 +1065,7 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
   app.get('/api/admin/webhook/auth-status', (_req, res) => {
     res.json({
       initialized: true,
-      envConfigured: false,
+      envConfigured: Boolean(process.env.OWNER_WEBHOOK_SECRET?.trim()),
       authenticated: true,
       unlocked: true,
       directConnection: true,
@@ -1073,13 +1111,16 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
         ? `${runtimeConfig.webhookSecret.slice(0, 4)}••••••••${runtimeConfig.webhookSecret.slice(-4)}`
         : '••••••••';
 
+    const lastFailedLog = deliveryLogs.find((l) => l.status === 'failed');
+
     res.json({
       ok: true,
       config: {
         webhookUrl: runtimeConfig.webhookUrl,
         hasWebhookUrl: Boolean(runtimeConfig.webhookUrl),
         maskedSecret,
-        secretPreview: runtimeConfig.webhookSecret, // Shown only to authenticated owner in admin dashboard to paste into Apps Script Properties
+        secretPreview: runtimeConfig.webhookSecret,
+        secretSource: runtimeConfig.secretSource,
         sheet1Name: runtimeConfig.sheet1Name,
         sheet2Name: runtimeConfig.sheet2Name,
         autoSyncProducts: runtimeConfig.autoSyncProducts,
@@ -1091,6 +1132,15 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
         totalLogs: deliveryLogs.length,
         syncedProductIds: Array.from(sheet1ProductsLedger.keys()),
         syncedOrderIds: Array.from(sheet2OrdersLedger.keys()),
+      },
+      diagnostics: {
+        serverMode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+        hasEnvWebhookUrl: Boolean(process.env.OWNER_WEBHOOK_URL?.trim()),
+        hasEnvSecret: Boolean(process.env.OWNER_WEBHOOK_SECRET?.trim()),
+        secretSource: runtimeConfig.secretSource,
+        isTestWebhookUrl: runtimeConfig.webhookUrl.includes('/webhook-test/'),
+        lastError: lastFailedLog?.error || null,
+        lastDeliveryStatus: deliveryLogs[0]?.status || null,
       },
     });
   });
@@ -1116,13 +1166,15 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
     }
 
     if (rotateSecret === true) {
-      runtimeConfig.webhookSecret = crypto.randomBytes(24).toString('hex');
-    } else if (typeof webhookSecret === 'string' && webhookSecret.trim().length >= 16) {
-      runtimeConfig.webhookSecret = webhookSecret.trim();
+      runtimeConfig.webhookSecret = `hb_sec_${crypto.randomBytes(20).toString('hex')}`;
+      runtimeConfig.secretSource = 'managed_config';
+    } else if (typeof webhookSecret === 'string' && webhookSecret.trim().length >= 8) {
+      runtimeConfig.webhookSecret = webhookSecret.trim().slice(0, 256);
+      runtimeConfig.secretSource = 'managed_config';
     } else if (typeof webhookSecret === 'string' && webhookSecret.trim().length > 0) {
       return res.status(400).json({
         ok: false,
-        error: 'Webhook signing secret must be at least 16 characters.',
+        error: 'Webhook signing secret must be at least 8 characters.',
       });
     }
 
@@ -1139,7 +1191,7 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
       runtimeConfig.autoSyncOrders = autoSyncOrders;
     }
 
-    // Persist non-secret routing settings to Firestore so they survive restarts
+    // Persist routing settings & managed secret to Firestore so restarts & edge deployments stay in sync
     if (sharedBridgeDb) {
       import('firebase/firestore')
         .then(({ setDoc, doc: fsDoc }) => {
@@ -1147,6 +1199,7 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
             fsDoc(sharedBridgeDb!, 'settings', 'webhook_config'),
             {
               webhookUrl: runtimeConfig.webhookUrl,
+              webhookSecret: runtimeConfig.webhookSecret,
               sheet1Name: runtimeConfig.sheet1Name,
               sheet2Name: runtimeConfig.sheet2Name,
               autoSyncProducts: runtimeConfig.autoSyncProducts,
@@ -1165,6 +1218,7 @@ export function registerOwnerWebhookRoutes(app: express.Application) {
         webhookUrl: runtimeConfig.webhookUrl,
         hasWebhookUrl: Boolean(runtimeConfig.webhookUrl),
         secretPreview: runtimeConfig.webhookSecret,
+        secretSource: runtimeConfig.secretSource,
         sheet1Name: runtimeConfig.sheet1Name,
         sheet2Name: runtimeConfig.sheet2Name,
         autoSyncProducts: runtimeConfig.autoSyncProducts,

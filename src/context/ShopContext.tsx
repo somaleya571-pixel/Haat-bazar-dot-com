@@ -46,6 +46,7 @@ import {
   sanitizeBengaliName,
   sanitizeEnglishName,
 } from '../utils/productValidation';
+import { dispatchWebhookEventsUnified } from '../utils/webhookClient';
 import { generateOrderId } from '../utils/order';
 import {
   OwnerActiveSession,
@@ -343,13 +344,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     try {
-      await fetch('/api/admin/webhook/dispatch', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ events, force }),
-      });
+      await dispatchWebhookEventsUnified(events, { force });
     } catch {
       // Non-blocking immediate sync; Firestore real-time bridge provides server redundancy
     }
