@@ -353,6 +353,37 @@ function sanitizeNumber(val: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function parseWebhookDiscountBoundary(
+  dateStr: unknown,
+  boundary: 'start' | 'end'
+): number {
+  const fallback = boundary === 'start' ? -Infinity : Infinity;
+  if (!dateStr || typeof dateStr !== 'string' || !dateStr.trim()) return fallback;
+  const trimmed = dateStr.trim();
+
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const localDate =
+      boundary === 'start'
+        ? new Date(year, month - 1, day, 0, 0, 0, 0)
+        : new Date(year, month - 1, day, 23, 59, 59, 999);
+    const ms = localDate.getTime();
+    return Number.isNaN(ms) ? fallback : ms;
+  }
+
+  const parsedMs = new Date(trimmed).getTime();
+  if (Number.isNaN(parsedMs)) return fallback;
+
+  if (boundary === 'end' && /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?Z$/.test(trimmed)) {
+    return parsedMs + 86_399_999;
+  }
+
+  return parsedMs;
+}
+
 function computeDiscountDetails(product: any): {
   regularPrice: number;
   discountPercentage: number;
@@ -365,12 +396,12 @@ function computeDiscountDetails(product: any): {
   let isActive = discountPercentage > 0;
   const now = Date.now();
   if (isActive && product.discountStartDate) {
-    const startMs = new Date(product.discountStartDate).getTime();
-    if (!isNaN(startMs) && now < startMs) isActive = false;
+    const startMs = parseWebhookDiscountBoundary(product.discountStartDate, 'start');
+    if (now < startMs) isActive = false;
   }
   if (isActive && product.discountEndDate) {
-    const endMs = new Date(product.discountEndDate).getTime();
-    if (!isNaN(endMs) && now > endMs) isActive = false;
+    const endMs = parseWebhookDiscountBoundary(product.discountEndDate, 'end');
+    if (now > endMs) isActive = false;
   }
 
   const effectivePrice = isActive

@@ -10,6 +10,40 @@ export interface PriceCalculationResult {
   savings: number;
 }
 
+const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const UTC_MIDNIGHT_ISO_REGEX = /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?Z$/;
+
+export function parseDiscountBoundary(
+  dateStr: string | undefined,
+  boundary: 'start' | 'end'
+): number {
+  const fallback = boundary === 'start' ? -Infinity : Infinity;
+  if (!dateStr || !dateStr.trim()) return fallback;
+  const trimmed = dateStr.trim();
+
+  const dateOnlyMatch = DATE_ONLY_REGEX.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const localDate =
+      boundary === 'start'
+        ? new Date(year, month - 1, day, 0, 0, 0, 0)
+        : new Date(year, month - 1, day, 23, 59, 59, 999);
+    const ms = localDate.getTime();
+    return Number.isNaN(ms) ? fallback : ms;
+  }
+
+  const parsedMs = new Date(trimmed).getTime();
+  if (Number.isNaN(parsedMs)) return fallback;
+
+  if (boundary === 'end' && UTC_MIDNIGHT_ISO_REGEX.test(trimmed)) {
+    return parsedMs + 86_399_999;
+  }
+
+  return parsedMs;
+}
+
 export function calculateEffectivePrice(
   regularPrice: number,
   discountPercentage: number = 0,
@@ -17,18 +51,21 @@ export function calculateEffectivePrice(
   discountEndDate?: string,
   now: Date = new Date()
 ): PriceCalculationResult {
-  const safeRegular = Math.max(0, regularPrice);
-  const safeDiscount = Math.max(0, Math.min(100, discountPercentage));
+  const safeRegular = Math.max(0, Number(regularPrice) || 0);
+  const safeDiscount = Math.max(0, Math.min(100, Number(discountPercentage) || 0));
 
   let isDiscountActive = false;
 
   if (safeDiscount > 0) {
-    if (!discountStartDate && !discountEndDate) {
+    const startTrimmed = discountStartDate?.trim();
+    const endTrimmed = discountEndDate?.trim();
+
+    if (!startTrimmed && !endTrimmed) {
       isDiscountActive = true;
     } else {
       const currentTime = now.getTime();
-      const start = discountStartDate ? new Date(discountStartDate).getTime() : -Infinity;
-      const end = discountEndDate ? new Date(discountEndDate).getTime() : Infinity;
+      const start = parseDiscountBoundary(startTrimmed, 'start');
+      const end = parseDiscountBoundary(endTrimmed, 'end');
 
       if (currentTime >= start && currentTime <= end) {
         isDiscountActive = true;

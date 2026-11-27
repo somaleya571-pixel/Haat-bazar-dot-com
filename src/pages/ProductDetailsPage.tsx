@@ -186,7 +186,7 @@ export const ProductDetailsPage: React.FC = () => {
                 <span className="text-2xl sm:text-3xl font-black text-[#007A3D]">
                   {formatCurrency(priceCalc.effectivePrice, language)}
                 </span>
-                {priceCalc.isDiscountActive && (
+                {priceCalc.isDiscountActive && priceCalc.effectivePrice < priceCalc.regularPrice && (
                   <span className="text-sm sm:text-base text-gray-400 line-through font-semibold">
                     {formatCurrency(priceCalc.regularPrice, language)}
                   </span>

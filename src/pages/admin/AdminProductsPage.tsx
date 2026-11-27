@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Package,
   Plus,
@@ -21,6 +21,13 @@ import {
 import { useShop } from '../../context/ShopContext';
 import { Product } from '../../types';
 import { calculateEffectivePrice, formatCurrency } from '../../utils/pricing';
+import {
+  sanitizeBengaliName,
+  isValidBengaliName,
+  sanitizeEnglishName,
+  isValidEnglishName,
+  normalizeDigitsWithoutLeadingZeros,
+} from '../../utils/productValidation';
 import { CloudinaryImageUploader } from '../../components/CloudinaryImageUploader';
 import { FormFooter } from '../../components/FormFooter';
 
@@ -75,8 +82,15 @@ export const AdminProductsPage: React.FC = () => {
   };
 
   const [newProductForm, setNewProductForm] = useState(initialNewProduct);
+  const [addDiscountInput, setAddDiscountInput] = useState<string>('0');
+  const [editDiscountInput, setEditDiscountInput] = useState<string>('0');
+  const [nameBnWarning, setNameBnWarning] = useState<string | null>(null);
+  const [nameEnWarning, setNameEnWarning] = useState<string | null>(null);
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [isImageUploading, setIsImageUploading] = useState(false);
+
+  const isComposingBnRef = useRef(false);
+  const isComposingEnRef = useRef(false);
 
   // Filtered Products List
   const filteredProducts = products.filter((p) => {
@@ -92,16 +106,55 @@ export const AdminProductsPage: React.FC = () => {
   const resolveCategoryBn = (categoryId: string) =>
     PRODUCT_CATEGORIES.find((c) => c.id === categoryId)?.nameBn.split(' (')[0] || categoryId;
 
+  const handleBnNameInput = (raw: string, isEdit: boolean, finalize = false) => {
+    const { value, hadInvalidChars } = sanitizeBengaliName(raw, finalize);
+    if (hadInvalidChars) {
+      setNameBnWarning('বাংলা নামের ঘরে শুধুমাত্র বাংলা অক্ষর লেখা যাবে।');
+    } else {
+      setNameBnWarning(null);
+    }
+    if (isEdit) {
+      setEditingProduct((prev) => (prev ? { ...prev, nameBn: value } : prev));
+    } else {
+      setNewProductForm((prev) => ({ ...prev, nameBn: value }));
+    }
+  };
+
+  const handleEnNameInput = (raw: string, isEdit: boolean, finalize = false) => {
+    const { value, hadInvalidChars } = sanitizeEnglishName(raw, finalize);
+    if (hadInvalidChars) {
+      setNameEnWarning('ইংরেজি নামের ঘরে শুধুমাত্র ইংরেজি অক্ষর ব্যবহার করুন।');
+    } else {
+      setNameEnWarning(null);
+    }
+    if (isEdit) {
+      setEditingProduct((prev) => (prev ? { ...prev, name: value } : prev));
+    } else {
+      setNewProductForm((prev) => ({ ...prev, name: value }));
+    }
+  };
+
   const handleCreateProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (isImageUploading) {
       showToast('ছবি আপলোড সম্পন্ন হওয়া পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন');
       return;
     }
-    const cleanNameBn = newProductForm.nameBn.trim() || newProductForm.name.trim();
-    const cleanNameEn = newProductForm.name.trim() || cleanNameBn;
-    if (!cleanNameBn || newProductForm.regularPrice <= 0) {
-      showToast('পণ্যের সঠিক নাম ও মূল্য প্রদান করুন');
+    const cleanNameBn = sanitizeBengaliName(newProductForm.nameBn, true).value;
+    const cleanNameEn = sanitizeEnglishName(newProductForm.name, true).value;
+
+    if (!isValidBengaliName(cleanNameBn)) {
+      setNameBnWarning('বাংলা নামে শুধুমাত্র বাংলা অক্ষর প্রদান করুন।');
+      showToast('বাংলা নামে শুধুমাত্র বাংলা অক্ষর প্রদান করুন');
+      return;
+    }
+    if (!isValidEnglishName(cleanNameEn)) {
+      setNameEnWarning('ইংরেজি নামে শুধুমাত্র ইংরেজি অক্ষর (Title Case) প্রদান করুন।');
+      showToast('ইংরেজি নামে শুধুমাত্র ইংরেজি অক্ষর প্রদান করুন');
+      return;
+    }
+    if (newProductForm.regularPrice <= 0) {
+      showToast('পণ্যের সঠিক নিয়মিত মূল্য প্রদান করুন');
       return;
     }
 
@@ -121,6 +174,9 @@ export const AdminProductsPage: React.FC = () => {
     addProduct(newProd);
     setIsAddModalOpen(false);
     setNewProductForm(initialNewProduct);
+    setAddDiscountInput('0');
+    setNameBnWarning(null);
+    setNameEnWarning(null);
     setImageUrlInput('');
   };
 
@@ -131,10 +187,21 @@ export const AdminProductsPage: React.FC = () => {
       showToast('ছবি আপলোড সম্পন্ন হওয়া পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন');
       return;
     }
-    const cleanNameBn = editingProduct.nameBn.trim() || editingProduct.name.trim();
-    const cleanNameEn = editingProduct.name.trim() || cleanNameBn;
-    if (!cleanNameBn || editingProduct.regularPrice <= 0) {
-      showToast('পণ্যের সঠিক নাম ও মূল্য প্রদান করুন');
+    const cleanNameBn = sanitizeBengaliName(editingProduct.nameBn, true).value;
+    const cleanNameEn = sanitizeEnglishName(editingProduct.name, true).value;
+
+    if (!isValidBengaliName(cleanNameBn)) {
+      setNameBnWarning('বাংলা নামে শুধুমাত্র বাংলা অক্ষর প্রদান করুন।');
+      showToast('বাংলা নামে শুধুমাত্র বাংলা অক্ষর প্রদান করুন');
+      return;
+    }
+    if (!isValidEnglishName(cleanNameEn)) {
+      setNameEnWarning('ইংরেজি নামে শুধুমাত্র ইংরেজি অক্ষর (Title Case) প্রদান করুন।');
+      showToast('ইংরেজি নামে শুধুমাত্র ইংরেজি অক্ষর প্রদান করুন');
+      return;
+    }
+    if (editingProduct.regularPrice <= 0) {
+      showToast('পণ্যের সঠিক নিয়মিত মূল্য প্রদান করুন');
       return;
     }
 
@@ -150,6 +217,9 @@ export const AdminProductsPage: React.FC = () => {
       images: mergedImages,
     });
     setEditingProduct(null);
+    setEditDiscountInput('0');
+    setNameBnWarning(null);
+    setNameEnWarning(null);
     setImageUrlInput('');
   };
 
@@ -194,7 +264,12 @@ export const AdminProductsPage: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setIsAddModalOpen(true)}
+          onClick={() => {
+            setNameBnWarning(null);
+            setNameEnWarning(null);
+            setAddDiscountInput(String(newProductForm.discountPercentage ?? 0));
+            setIsAddModalOpen(true);
+          }}
           className="px-5 py-2.5 bg-[#006B35] hover:bg-[#005229] text-white text-xs font-bold rounded-2xl shadow-xs transition-transform hover:scale-102 flex items-center gap-2 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
@@ -322,7 +397,12 @@ export const AdminProductsPage: React.FC = () => {
                     <td className="py-3 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         <button
-                          onClick={() => setEditingProduct(prod)}
+                          onClick={() => {
+                            setNameBnWarning(null);
+                            setNameEnWarning(null);
+                            setEditDiscountInput(String(prod.discountPercentage ?? 0));
+                            setEditingProduct({ ...prod });
+                          }}
                           className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-[#006B35] rounded-lg transition-colors cursor-pointer"
                           title="সম্পাদনা করুন"
                         >
@@ -373,26 +453,67 @@ export const AdminProductsPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
               <div className="space-y-1">
-                <label className="font-bold text-gray-700">বাংলা নাম (Bangla Name) *</label>
+                <label className="font-bold text-gray-700">
+                  বাংলা নাম (Bangla Name) *{' '}
+                  <span className="text-[10px] font-normal text-emerald-700">(শুধু বাংলা)</span>
+                </label>
                 <input
                   type="text"
                   value={newProductForm.nameBn}
-                  onChange={(e) => setNewProductForm({ ...newProductForm, nameBn: e.target.value })}
+                  onCompositionStart={() => {
+                    isComposingBnRef.current = true;
+                  }}
+                  onCompositionEnd={(e) => {
+                    isComposingBnRef.current = false;
+                    handleBnNameInput(e.currentTarget.value, false, false);
+                  }}
+                  onChange={(e) => {
+                    if (isComposingBnRef.current || (e.nativeEvent as InputEvent).isComposing) {
+                      setNewProductForm((prev) => ({ ...prev, nameBn: e.target.value }));
+                      return;
+                    }
+                    handleBnNameInput(e.target.value, false, false);
+                  }}
+                  onBlur={(e) => handleBnNameInput(e.target.value, false, true)}
                   placeholder="যেমন: সুন্দরবনের খাঁটি মধু"
                   className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35] outline-hidden"
                   required
                 />
+                {nameBnWarning && (
+                  <p className="text-[10px] font-semibold text-rose-600">{nameBnWarning}</p>
+                )}
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-gray-700">ইংরেজি নাম (English Name)</label>
+                <label className="font-bold text-gray-700">
+                  ইংরেজি নাম (English Name) *{' '}
+                  <span className="text-[10px] font-normal text-emerald-700">(Title Case)</span>
+                </label>
                 <input
                   type="text"
                   value={newProductForm.name}
-                  onChange={(e) => setNewProductForm({ ...newProductForm, name: e.target.value })}
-                  placeholder="e.g. Pure Honey"
+                  onCompositionStart={() => {
+                    isComposingEnRef.current = true;
+                  }}
+                  onCompositionEnd={(e) => {
+                    isComposingEnRef.current = false;
+                    handleEnNameInput(e.currentTarget.value, false, false);
+                  }}
+                  onChange={(e) => {
+                    if (isComposingEnRef.current || (e.nativeEvent as InputEvent).isComposing) {
+                      setNewProductForm((prev) => ({ ...prev, name: e.target.value }));
+                      return;
+                    }
+                    handleEnNameInput(e.target.value, false, false);
+                  }}
+                  onBlur={(e) => handleEnNameInput(e.target.value, false, true)}
+                  placeholder="e.g. Pure Sundarban Honey"
                   className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35] outline-hidden"
+                  required
                 />
+                {nameEnWarning && (
+                  <p className="text-[10px] font-semibold text-rose-600">{nameEnWarning}</p>
+                )}
               </div>
 
               <div className="space-y-1">
@@ -440,18 +561,42 @@ export const AdminProductsPage: React.FC = () => {
               <div className="space-y-1">
                 <label className="font-bold text-gray-700">ডিসকাউন্ট শতকরা (%)</label>
                 <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={newProductForm.discountPercentage}
-                  onChange={(e) =>
-                    setNewProductForm({
-                      ...newProductForm,
-                      discountPercentage: Number(e.target.value),
-                    })
-                  }
-                  className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35] outline-hidden"
+                  type="text"
+                  inputMode="numeric"
+                  value={addDiscountInput}
+                  onFocus={(e) => {
+                    if (e.currentTarget.value === '0') {
+                      e.currentTarget.select();
+                    }
+                  }}
+                  onChange={(e) => {
+                    const normalized = normalizeDigitsWithoutLeadingZeros(e.target.value, {
+                      max: 100,
+                      allowEmpty: true,
+                    });
+                    setAddDiscountInput(normalized);
+                    setNewProductForm((prev) => ({
+                      ...prev,
+                      discountPercentage: normalized === '' ? 0 : Number(normalized),
+                    }));
+                  }}
+                  onBlur={() => {
+                    if (addDiscountInput === '') {
+                      setAddDiscountInput('0');
+                    }
+                  }}
+                  placeholder="0"
+                  className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35] outline-hidden font-mono"
                 />
+                {newProductForm.discountPercentage > 0 && newProductForm.regularPrice > 0 && (
+                  <p className="text-[10px] font-bold text-[#006B35]">
+                    ডিসকাউন্ট পরবর্তী মূল্য: ৳
+                    {Math.round(
+                      newProductForm.regularPrice * (1 - newProductForm.discountPercentage / 100)
+                    )}{' '}
+                    <span className="text-gray-400 line-through">৳{newProductForm.regularPrice}</span>
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1">
@@ -462,9 +607,7 @@ export const AdminProductsPage: React.FC = () => {
                   onChange={(e) =>
                     setNewProductForm({
                       ...newProductForm,
-                      discountStartDate: e.target.value
-                        ? new Date(e.target.value).toISOString()
-                        : '',
+                      discountStartDate: e.target.value || '',
                     })
                   }
                   className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35] outline-hidden"
@@ -479,7 +622,7 @@ export const AdminProductsPage: React.FC = () => {
                   onChange={(e) =>
                     setNewProductForm({
                       ...newProductForm,
-                      discountEndDate: e.target.value ? new Date(e.target.value).toISOString() : '',
+                      discountEndDate: e.target.value || '',
                     })
                   }
                   className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35] outline-hidden"
@@ -571,7 +714,8 @@ export const AdminProductsPage: React.FC = () => {
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     value={imageUrlInput}
                     onChange={(e) => setImageUrlInput(e.target.value)}
                     placeholder="ছবির URL পেস্ট করুন..."
@@ -654,6 +798,9 @@ export const AdminProductsPage: React.FC = () => {
             <FormFooter
               onClear={() => {
                 setNewProductForm(initialNewProduct);
+                setAddDiscountInput('0');
+                setNameBnWarning(null);
+                setNameEnWarning(null);
                 setImageUrlInput('');
               }}
               isDirty={Boolean(newProductForm.nameBn || newProductForm.regularPrice !== 150 || newProductForm.description)}
@@ -686,28 +833,71 @@ export const AdminProductsPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="space-y-1">
-                <label className="font-bold text-gray-700">বাংলা নাম (Bangla Name) *</label>
+                <label className="font-bold text-gray-700">
+                  বাংলা নাম (Bangla Name) *{' '}
+                  <span className="text-[10px] font-normal text-emerald-700">(শুধু বাংলা)</span>
+                </label>
                 <input
                   type="text"
                   value={editingProduct.nameBn}
-                  onChange={(e) =>
-                    setEditingProduct({ ...editingProduct, nameBn: e.target.value })
-                  }
+                  onCompositionStart={() => {
+                    isComposingBnRef.current = true;
+                  }}
+                  onCompositionEnd={(e) => {
+                    isComposingBnRef.current = false;
+                    handleBnNameInput(e.currentTarget.value, true, false);
+                  }}
+                  onChange={(e) => {
+                    if (isComposingBnRef.current || (e.nativeEvent as InputEvent).isComposing) {
+                      setEditingProduct((prev) =>
+                        prev ? { ...prev, nameBn: e.target.value } : prev
+                      );
+                      return;
+                    }
+                    handleBnNameInput(e.target.value, true, false);
+                  }}
+                  onBlur={(e) => handleBnNameInput(e.target.value, true, true)}
+                  placeholder="যেমন: সুন্দরবনের খাঁটি মধু"
                   className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35]"
                   required
                 />
+                {nameBnWarning && (
+                  <p className="text-[10px] font-semibold text-rose-600">{nameBnWarning}</p>
+                )}
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-gray-700">ইংরেজি নাম (English Name)</label>
+                <label className="font-bold text-gray-700">
+                  ইংরেজি নাম (English Name) *{' '}
+                  <span className="text-[10px] font-normal text-emerald-700">(Title Case)</span>
+                </label>
                 <input
                   type="text"
                   value={editingProduct.name}
-                  onChange={(e) =>
-                    setEditingProduct({ ...editingProduct, name: e.target.value })
-                  }
+                  onCompositionStart={() => {
+                    isComposingEnRef.current = true;
+                  }}
+                  onCompositionEnd={(e) => {
+                    isComposingEnRef.current = false;
+                    handleEnNameInput(e.currentTarget.value, true, false);
+                  }}
+                  onChange={(e) => {
+                    if (isComposingEnRef.current || (e.nativeEvent as InputEvent).isComposing) {
+                      setEditingProduct((prev) =>
+                        prev ? { ...prev, name: e.target.value } : prev
+                      );
+                      return;
+                    }
+                    handleEnNameInput(e.target.value, true, false);
+                  }}
+                  onBlur={(e) => handleEnNameInput(e.target.value, true, true)}
+                  placeholder="e.g. Pure Sundarban Honey"
                   className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#006B35]"
+                  required
                 />
+                {nameEnWarning && (
+                  <p className="text-[10px] font-semibold text-rose-600">{nameEnWarning}</p>
+                )}
               </div>
 
               <div className="space-y-1">
@@ -763,18 +953,46 @@ export const AdminProductsPage: React.FC = () => {
               <div className="space-y-1">
                 <label className="font-bold text-gray-700">ডিসকাউন্ট (%)</label>
                 <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={editingProduct.discountPercentage}
-                  onChange={(e) =>
-                    setEditingProduct({
-                      ...editingProduct,
-                      discountPercentage: Number(e.target.value),
-                    })
-                  }
-                  className="w-full p-2.5 rounded-xl border border-gray-300"
+                  type="text"
+                  inputMode="numeric"
+                  value={editDiscountInput}
+                  onFocus={(e) => {
+                    if (e.currentTarget.value === '0') {
+                      e.currentTarget.select();
+                    }
+                  }}
+                  onChange={(e) => {
+                    const normalized = normalizeDigitsWithoutLeadingZeros(e.target.value, {
+                      max: 100,
+                      allowEmpty: true,
+                    });
+                    setEditDiscountInput(normalized);
+                    setEditingProduct((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            discountPercentage: normalized === '' ? 0 : Number(normalized),
+                          }
+                        : prev
+                    );
+                  }}
+                  onBlur={() => {
+                    if (editDiscountInput === '') {
+                      setEditDiscountInput('0');
+                    }
+                  }}
+                  placeholder="0"
+                  className="w-full p-2.5 rounded-xl border border-gray-300 font-mono"
                 />
+                {editingProduct.discountPercentage > 0 && editingProduct.regularPrice > 0 && (
+                  <p className="text-[10px] font-bold text-[#006B35]">
+                    ডিসকাউন্ট পরবর্তী মূল্য: ৳
+                    {Math.round(
+                      editingProduct.regularPrice * (1 - editingProduct.discountPercentage / 100)
+                    )}{' '}
+                    <span className="text-gray-400 line-through">৳{editingProduct.regularPrice}</span>
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1">
@@ -785,7 +1003,7 @@ export const AdminProductsPage: React.FC = () => {
                   onChange={(e) =>
                     setEditingProduct({
                       ...editingProduct,
-                      discountStartDate: e.target.value ? new Date(e.target.value).toISOString() : '',
+                      discountStartDate: e.target.value || '',
                     })
                   }
                   className="w-full p-2.5 rounded-xl border border-gray-300"
@@ -800,7 +1018,7 @@ export const AdminProductsPage: React.FC = () => {
                   onChange={(e) =>
                     setEditingProduct({
                       ...editingProduct,
-                      discountEndDate: e.target.value ? new Date(e.target.value).toISOString() : '',
+                      discountEndDate: e.target.value || '',
                     })
                   }
                   className="w-full p-2.5 rounded-xl border border-gray-300"
@@ -894,7 +1112,8 @@ export const AdminProductsPage: React.FC = () => {
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     value={imageUrlInput}
                     onChange={(e) => setImageUrlInput(e.target.value)}
                     placeholder="ছবির URL পেস্ট করুন..."
@@ -989,7 +1208,12 @@ export const AdminProductsPage: React.FC = () => {
             <FormFooter
               onClear={() => {
                 const original = products.find((p) => p.id === editingProduct.id);
-                if (original) setEditingProduct({ ...original });
+                if (original) {
+                  setEditingProduct({ ...original });
+                  setEditDiscountInput(String(original.discountPercentage ?? 0));
+                  setNameBnWarning(null);
+                  setNameEnWarning(null);
+                }
               }}
               isDirty={true}
               saveText="পরিবর্তন সংরক্ষণ করুন (Save Changes)"

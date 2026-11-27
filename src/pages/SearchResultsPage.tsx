@@ -72,8 +72,18 @@ export const SearchResultsPage: React.FC = () => {
         return true;
       })
       .sort((a, b) => {
-        const priceA = calculateEffectivePrice(a.regularPrice, a.discountPercentage).effectivePrice;
-        const priceB = calculateEffectivePrice(b.regularPrice, b.discountPercentage).effectivePrice;
+        const priceA = calculateEffectivePrice(
+          a.regularPrice,
+          a.discountPercentage,
+          a.discountStartDate,
+          a.discountEndDate
+        ).effectivePrice;
+        const priceB = calculateEffectivePrice(
+          b.regularPrice,
+          b.discountPercentage,
+          b.discountStartDate,
+          b.discountEndDate
+        ).effectivePrice;
 
         if (sortBy === 'price-low') return priceA - priceB;
         if (sortBy === 'price-high') return priceB - priceA;

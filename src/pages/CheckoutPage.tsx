@@ -670,8 +670,12 @@ export const CheckoutPage: React.FC = () => {
               {cart.map((item) => {
                 const priceCalc = calculateEffectivePrice(
                   item.product.regularPrice,
-                  item.product.discountPercentage
+                  item.product.discountPercentage,
+                  item.product.discountStartDate,
+                  item.product.discountEndDate
                 );
+                const hasActiveDiscount =
+                  priceCalc.isDiscountActive && priceCalc.effectivePrice < priceCalc.regularPrice;
                 return (
                   <div key={item.productId} className="py-2 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2 min-w-0 pr-2">
@@ -684,14 +688,28 @@ export const CheckoutPage: React.FC = () => {
                         <p className="font-semibold text-gray-900 truncate">
                           {language === 'bn' ? item.product.nameBn : item.product.name}
                         </p>
-                        <span className="text-[10px] text-gray-400 font-mono">
-                          {item.quantity} x {formatCurrency(priceCalc.effectivePrice, language)}
-                        </span>
+                        <div className="flex items-center gap-1.5 text-[10px] font-mono">
+                          <span className="text-gray-500">
+                            {item.quantity} x {formatCurrency(priceCalc.effectivePrice, language)}
+                          </span>
+                          {hasActiveDiscount && (
+                            <span className="text-gray-400 line-through">
+                              {formatCurrency(priceCalc.regularPrice, language)}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                    <span className="font-bold text-gray-900 shrink-0">
-                      {formatCurrency(priceCalc.effectivePrice * item.quantity, language)}
-                    </span>
+                    <div className="flex flex-col items-end shrink-0">
+                      <span className="font-bold text-[#007A3D]">
+                        {formatCurrency(priceCalc.effectivePrice * item.quantity, language)}
+                      </span>
+                      {hasActiveDiscount && (
+                        <span className="text-[10px] text-gray-400 line-through">
+                          {formatCurrency(priceCalc.regularPrice * item.quantity, language)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -864,12 +882,31 @@ export const CheckoutPage: React.FC = () => {
             <div className="space-y-1 pt-1 text-xs">
               <span className="font-bold text-gray-800 block text-[11px]">আইটেম সারসংক্ষেপ ({cart.length} টি পণ্য):</span>
               <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
-                {cart.map((item) => (
-                  <div key={item.productId} className="flex items-center justify-between py-1 border-b border-gray-100 text-gray-700">
-                    <span className="truncate max-w-[200px]">{item.product.nameBn} × {item.quantity}</span>
-                    <span className="font-bold">৳{item.product.regularPrice * item.quantity}</span>
-                  </div>
-                ))}
+                {cart.map((item) => {
+                  const priceCalc = calculateEffectivePrice(
+                    item.product.regularPrice,
+                    item.product.discountPercentage,
+                    item.product.discountStartDate,
+                    item.product.discountEndDate
+                  );
+                  const hasActiveDiscount =
+                    priceCalc.isDiscountActive && priceCalc.effectivePrice < priceCalc.regularPrice;
+                  return (
+                    <div key={item.productId} className="flex items-center justify-between py-1 border-b border-gray-100 text-gray-700">
+                      <span className="truncate max-w-[180px]">{item.product.nameBn} × {item.quantity}</span>
+                      <div className="flex items-baseline gap-1.5 shrink-0">
+                        <span className="font-bold text-[#007A3D]">
+                          {formatCurrency(priceCalc.effectivePrice * item.quantity, language)}
+                        </span>
+                        {hasActiveDiscount && (
+                          <span className="text-[11px] text-gray-400 line-through">
+                            {formatCurrency(priceCalc.regularPrice * item.quantity, language)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

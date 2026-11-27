@@ -42,6 +42,10 @@ import {
   calculateEffectivePrice,
   calculateCourierDeliveryCharge,
 } from '../utils/pricing';
+import {
+  sanitizeBengaliName,
+  sanitizeEnglishName,
+} from '../utils/productValidation';
 import { generateOrderId } from '../utils/order';
 import {
   OwnerActiveSession,
@@ -725,10 +729,13 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? [product.image]
           : [];
 
+    const cleanEnglishName = sanitizeEnglishName(product.name || '', true).value;
+    const cleanBengaliName = sanitizeBengaliName(product.nameBn || '', true).value;
+
     return sanitizeForFirestore({
       ...product,
-      name: (product.name || product.nameBn || 'Product').trim(),
-      nameBn: (product.nameBn || product.name || 'পণ্য').trim(),
+      name: cleanEnglishName || 'Product',
+      nameBn: cleanBengaliName || 'পণ্য',
       images: finalImages,
       createdAt: isNew ? (product.createdAt || nowIso) : product.createdAt,
       updatedAt: nowIso,

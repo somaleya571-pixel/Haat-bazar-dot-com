@@ -19,6 +19,13 @@ import {
   isReturnEligible,
   generateOrderId,
 } from './order.js';
+import {
+  sanitizeBengaliName,
+  isValidBengaliName,
+  sanitizeEnglishName,
+  isValidEnglishName,
+  normalizeDigitsWithoutLeadingZeros,
+} from './productValidation.js';
 
 test('calculateEffectivePrice applies discount when within active dates', () => {
   const now = new Date('2026-11-06T12:00:00Z');
@@ -132,4 +139,42 @@ test('Order tracking stages and return eligibility', () => {
 
   const orderId = generateOrderId();
   assert.match(orderId, /^HB-2026-\d{5}$/);
+});
+
+test('calculateEffectivePrice keeps date-only same-day end dates active all day', () => {
+  const sameDayMorning = new Date(2026, 10, 27, 9, 30, 0);
+  const sameDayNight = new Date(2026, 10, 27, 23, 55, 0);
+  const nextDay = new Date(2026, 10, 28, 0, 5, 0);
+
+  const activeMorning = calculateEffectivePrice(500, 10, '2026-11-27', '2026-11-27', sameDayMorning);
+  assert.equal(activeMorning.isDiscountActive, true);
+  assert.equal(activeMorning.effectivePrice, 450);
+
+  const activeNight = calculateEffectivePrice(500, 10, '2026-11-27', '2026-11-27', sameDayNight);
+  assert.equal(activeNight.isDiscountActive, true);
+  assert.equal(activeNight.effectivePrice, 450);
+
+  const expiredNext = calculateEffectivePrice(500, 10, '2026-11-27', '2026-11-27', nextDay);
+  assert.equal(expiredNext.isDiscountActive, false);
+  assert.equal(expiredNext.effectivePrice, 500);
+});
+
+test('productValidation enforces Bengali/English separation, Title Case, and strips leading zeros', () => {
+  const bnClean = sanitizeBengaliName('সুন্দরবনের Honey মধু 123', true);
+  assert.equal(bnClean.hadInvalidChars, true);
+  assert.equal(bnClean.value, 'সুন্দরবনের মধু');
+  assert.equal(isValidBengaliName(bnClean.value), true);
+  assert.equal(isValidBengaliName('Pure Honey'), false);
+
+  const enClean = sanitizeEnglishName('pure SUNDARBAN মধু honey', true);
+  assert.equal(enClean.hadInvalidChars, true);
+  assert.equal(enClean.value, 'Pure Sundarban Honey');
+  assert.equal(isValidEnglishName(enClean.value), true);
+  assert.equal(isValidEnglishName('খাঁটি মধু'), false);
+
+  assert.equal(normalizeDigitsWithoutLeadingZeros('05', { max: 100 }), '5');
+  assert.equal(normalizeDigitsWithoutLeadingZeros('015', { max: 100 }), '15');
+  assert.equal(normalizeDigitsWithoutLeadingZeros('00', { max: 100 }), '0');
+  assert.equal(normalizeDigitsWithoutLeadingZeros('০৮', { max: 100 }), '8');
+  assert.equal(normalizeDigitsWithoutLeadingZeros('150', { max: 100 }), '100');
 });

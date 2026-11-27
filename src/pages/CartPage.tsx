@@ -154,7 +154,7 @@ export const CartPage: React.FC = () => {
                         <span className="font-bold text-xs text-[#007A3D]">
                           {formatCurrency(priceCalc.effectivePrice, language)}
                         </span>
-                        {priceCalc.isDiscountActive && (
+                        {priceCalc.isDiscountActive && priceCalc.effectivePrice < priceCalc.regularPrice && (
                           <span className="text-[11px] text-gray-400 line-through">
                             {formatCurrency(priceCalc.regularPrice, language)}
                           </span>

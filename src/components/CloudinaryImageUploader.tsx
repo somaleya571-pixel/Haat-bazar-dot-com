@@ -121,12 +121,13 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
-  const [manualUrlInput, setManualUrlInput] = useState('');
+  const [manualUrlInput, setManualUrlInput] = useState(currentImageUrl || '');
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setPreviewUrl(currentImageUrl || '');
+    setManualUrlInput(currentImageUrl || '');
   }, [currentImageUrl]);
 
   const setUploadingState = (uploading: boolean) => {
@@ -187,24 +188,27 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
         const data = await response.json();
         const uploadedUrl = data.secure_url || data.url;
         setPreviewUrl(uploadedUrl);
+        setManualUrlInput(uploadedUrl);
         onImageUploaded(uploadedUrl);
         setUploadProgress(100);
-        setStatusMessage('ক্লাউডিনারি ক্লাউডে সরাসরি আপলোড সম্পন্ন!');
+        setStatusMessage('ক্লাউডিনারি ক্লাউডে সরাসরি আপলোড সম্পন্ন এবং ইমেজ URL যুক্ত হয়েছে!');
       } else if (compactFallbackUrl) {
         console.warn('Cloudinary upload returned non-200. Using compressed local data URL.');
         setPreviewUrl(compactFallbackUrl);
+        setManualUrlInput(compactFallbackUrl);
         onImageUploaded(compactFallbackUrl);
         setUploadProgress(100);
-        setStatusMessage('ছবি কমপ্রেস করে প্রস্তুত করা হয়েছে (ক্লাউড সিঙ্ক রেডি)');
+        setStatusMessage('ছবি কমপ্রেস করে প্রস্তুত ও ইমেজ URL যুক্ত করা হয়েছে (ক্লাউড সিঙ্ক রেডি)');
       }
     } catch (err) {
       console.warn('Cloudinary upload network error, using compressed local buffer:', err);
       if (compactFallbackUrl) {
         setPreviewUrl(compactFallbackUrl);
+        setManualUrlInput(compactFallbackUrl);
         onImageUploaded(compactFallbackUrl);
       }
       setUploadProgress(100);
-      setStatusMessage('ছবি কমপ্রেস করে সংযুক্ত করা হয়েছে');
+      setStatusMessage('ছবি কমপ্রেস করে ইমেজ URL সহ সংযুক্ত করা হয়েছে');
     } finally {
       setUploadingState(false);
       setTimeout(() => {
@@ -230,19 +234,40 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
     }
   };
 
+  const isSupportedImageUrl = (val: string) =>
+    val.startsWith('https://') ||
+    val.startsWith('http://') ||
+    val.startsWith('data:image/') ||
+    val.startsWith('/');
+
+  const handleManualUrlChange = (val: string) => {
+    setManualUrlInput(val);
+    const trimmed = val.trim();
+    if (!trimmed) {
+      setPreviewUrl('');
+      onImageUploaded('');
+      return;
+    }
+    if (isSupportedImageUrl(trimmed)) {
+      setPreviewUrl(trimmed);
+      onImageUploaded(trimmed);
+    }
+  };
+
   const applyManualUrl = () => {
     const trimmed = manualUrlInput.trim();
     if (!trimmed) return;
     setPreviewUrl(trimmed);
+    setManualUrlInput(trimmed);
     onImageUploaded(trimmed);
-    setManualUrlInput('');
-    setStatusMessage('ছবির লিঙ্ক সফলভাবে সেট করা হয়েছে!');
+    setStatusMessage('ছবির লিঙ্ক সফলভাবে সেট ও সিঙ্ক করা হয়েছে!');
     setTimeout(() => setStatusMessage(null), 3000);
   };
 
   const handleRemoveImage = (e: React.MouseEvent) => {
     e.stopPropagation();
     setPreviewUrl('');
+    setManualUrlInput('');
     onImageUploaded('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -435,30 +460,36 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
             )}
           </div>
 
-          {/* Alternative direct URL input (div instead of nested form so parent product forms never break) */}
-          <div className="flex gap-1.5 pt-1">
-            <input
-              type="url"
-              value={manualUrlInput}
-              onChange={(e) => setManualUrlInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  applyManualUrl();
-                }
-              }}
-              placeholder="অথবা সরাসরি ছবির ইমেজ URL লিংক পেস্ট করুন..."
-              className="flex-1 px-3 py-1.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs focus:border-[#006B35] outline-hidden"
-            />
-            <button
-              type="button"
-              onClick={applyManualUrl}
-              disabled={!manualUrlInput.trim()}
-              className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl font-bold transition-colors disabled:opacity-40 cursor-pointer"
-            >
-              সেট করুন
-            </button>
+          {/* Auto-populated & editable direct URL input (div instead of nested form so parent product forms never break) */}
+          <div className="space-y-1 pt-1">
+            <label className="text-[10px] font-bold text-gray-600 dark:text-gray-300 block">
+              পণ্যের ইমেজ URL লিংক (ছবি আপলোড করলে অটোমেটিক সেট হবে)
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                inputMode="url"
+                value={manualUrlInput}
+                onChange={(e) => handleManualUrlChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    applyManualUrl();
+                  }
+                }}
+                placeholder="ডিভাইস থেকে ছবি আপলোড করলে URL অটো বসবে, অথবা লিংক পেস্ট করুন..."
+                className="flex-1 px-3 py-1.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-mono focus:border-[#006B35] outline-hidden"
+              />
+              <button
+                type="button"
+                onClick={applyManualUrl}
+                disabled={!manualUrlInput.trim()}
+                className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-xl font-bold transition-colors disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                সেট করুন
+              </button>
+            </div>
           </div>
 
           {/* Helper or Status message */}

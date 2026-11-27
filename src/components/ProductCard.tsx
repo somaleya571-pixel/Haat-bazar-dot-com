@@ -137,7 +137,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               <span className="text-base sm:text-lg font-black text-[#007A3D]">
                 {formatCurrency(priceInfo.effectivePrice, language)}
               </span>
-              {priceInfo.isDiscountActive && (
+              {priceInfo.isDiscountActive && priceInfo.effectivePrice < priceInfo.regularPrice && (
                 <span className="text-xs text-gray-400 line-through">
                   {formatCurrency(priceInfo.regularPrice, language)}
                 </span>

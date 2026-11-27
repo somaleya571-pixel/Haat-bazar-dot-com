@@ -75,7 +75,9 @@ export const WishlistPage: React.FC = () => {
           {wishlistProducts.map((product) => {
             const priceCalc = calculateEffectivePrice(
               product.regularPrice,
-              product.discountPercentage
+              product.discountPercentage,
+              product.discountStartDate,
+              product.discountEndDate
             );
             return (
               <div
@@ -107,7 +109,7 @@ export const WishlistPage: React.FC = () => {
                     <span className="font-black text-sm text-[#007A3D]">
                       {formatCurrency(priceCalc.effectivePrice, language)}
                     </span>
-                    {priceCalc.isDiscountActive && (
+                    {priceCalc.isDiscountActive && priceCalc.effectivePrice < priceCalc.regularPrice && (
                       <span className="text-xs text-gray-400 line-through">
                         {formatCurrency(priceCalc.regularPrice, language)}
                       </span>
