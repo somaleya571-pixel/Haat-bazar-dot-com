@@ -75,7 +75,7 @@ export const AdminReportsPage: React.FC = () => {
             Reports & Analytics
           </h1>
           <p className="text-sm text-[#64748B] mt-0.5">
-            Download sales sheets, analyze courier fulfillment metrics, and monitor payments.
+            Download sales reports, analyze courier fulfillment metrics, and monitor payments.
           </p>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">

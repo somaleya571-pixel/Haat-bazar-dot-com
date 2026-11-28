@@ -60,6 +60,7 @@ import {
 import {
   collection,
   doc,
+  getDocFromServer,
   getDocsFromServer,
   onSnapshot,
   setDoc,
@@ -67,6 +68,13 @@ import {
 } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError, sanitizeForFirestore } from '../lib/firebase';
 import { safeStorage } from '../utils/safeStorage';
+import {
+  collectOrphanProductUrls,
+  collectOrphanUrlsOnProductUpdate,
+  deleteMediaAssetsForUrls,
+  purgeProductReviews,
+  purgeProductActivityLogs,
+} from '../utils/mediaCleanup';
 
 
 export const DEFAULT_OFFICIAL_CONTACT: OfficialContactInfo = {
@@ -240,6 +248,22 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [pageParams, setPageParams] = useState<Record<string, any>>({});
   const [adminTab, setAdminTab] = useState<AdminMenuTab>('dashboard');
   const [language, setLanguage] = useState<'bn' | 'en'>('bn');
+
+  // Remove any obsolete webhook, sheet, or Facebook integration keys from browser storage
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const obsoletePrefixes = ['hb_webhook', 'hb_owner_webhook', 'hb_sheet', 'hb_n8n', 'hb_facebook'];
+      for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const key = window.localStorage.key(i);
+        if (key && obsoletePrefixes.some((prefix) => key.startsWith(prefix))) {
+          window.localStorage.removeItem(key);
+        }
+      }
+    } catch {
+      // Ignore storage access errors in restricted webviews
+    }
+  }, []);
 
   // Theme: Toggle properly between light and dark modes across the entire app
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -537,11 +561,12 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast('অ্যাডমিন প্রোফাইল সফলভাবে সংরক্ষিত হয়েছে');
   };
 
-  // Persistent Tombstones for Deleted Products
-  // Tracks deleted product IDs in safeStorage AND in Firestore (settings/deleted_products)
-  // so deleted items NEVER resurrect across refreshes, re-seeds, or device sync.
+  const INITIAL_PRODUCT_IDS = useRef<Set<string>>(new Set(INITIAL_PRODUCTS.map((p) => p.id)));
+
+  // Tracks ONLY built-in starter catalog IDs if deleted before catalog_meta exists
   const [deletedProductIds, setDeletedProductIds] = useState<string[]>(() => {
-    return safeStorage.getJSON<string[]>('hb_deleted_product_ids', []);
+    const saved = safeStorage.getJSON<string[]>('hb_deleted_product_ids', []);
+    return saved.filter((id) => INITIAL_PRODUCT_IDS.current.has(id));
   });
   const deletedIdsRef = useRef<string[]>(deletedProductIds);
   useEffect(() => {
@@ -567,6 +592,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Tracks in-flight optimistic writes so an intermediate snapshot or quick reload never drops a newly added/updated product
   const pendingProductWritesRef = useRef<Map<string, StoredProduct>>(loadPendingProductWrites());
   const hasVerifiedServerProductsRef = useRef(false);
+  const catalogSeededRef = useRef<boolean>(safeStorage.getItem('hb_catalog_seeded') === '1');
+  const purgeProductDependenciesRef = useRef<(productId: string, names: string[]) => void>(() => {});
 
   const syncPendingWritesToStorage = () => {
     const serialized: Record<string, StoredProduct> = {};
@@ -618,25 +645,25 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return [...list].sort((a, b) => extractProdTimestamp(b) - extractProdTimestamp(a));
   };
 
-  // Real-time synchronization of deleted product tombstones from Firestore
+  // Real-time synchronization of starter catalog deletion state (never stores custom product names or IDs)
   useEffect(() => {
     const deletedDocRef = doc(db, 'settings', 'deleted_products');
     const unsubscribe = onSnapshot(
       deletedDocRef,
       (snap) => {
         if (snap.exists()) {
-          const remoteIds: string[] = snap.data()?.ids || [];
-          if (Array.isArray(remoteIds) && remoteIds.length > 0) {
+          const remoteIds: string[] = Array.isArray(snap.data()?.ids)
+            ? snap.data().ids.filter((id: string) => INITIAL_PRODUCT_IDS.current.has(id))
+            : [];
+          if (remoteIds.length > 0) {
             setDeletedProductIds((prev) => {
-              // Do not purge an ID that has an active pending re-add write
               const merged = Array.from(new Set([...prev, ...remoteIds])).filter(
-                (id) => !pendingProductWritesRef.current.has(id)
+                (id) => INITIAL_PRODUCT_IDS.current.has(id) && !pendingProductWritesRef.current.has(id)
               );
               deletedIdsRef.current = merged;
               safeStorage.setJSON('hb_deleted_product_ids', merged);
               return merged;
             });
-            // Purge deleted IDs from current products state
             setProducts((prev) => {
               const filtered = prev.filter(
                 (p) => !remoteIds.includes(p.id) || pendingProductWritesRef.current.has(p.id)
@@ -654,7 +681,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
-  // Products: Centralized Firestore Database Synchronization with Tombstone Filtering & Pending Write Recovery
+  // Products: Centralized Firestore Database Synchronization with Pending Write Recovery
   const [products, setProducts] = useState<Product[]>(() => {
     const deleted = safeStorage.getJSON<string[]>('hb_deleted_product_ids', []);
     const stored = safeStorage.getJSON<StoredProduct[]>('hb_products', INITIAL_PRODUCTS);
@@ -731,7 +758,33 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       persistProductsCache(sorted);
     };
 
-    const seedInitialProductsToFirestore = () => {
+    const seedInitialProductsIfNeverSeeded = async () => {
+      if (catalogSeededRef.current) {
+        setProducts([]);
+        persistProductsCache([]);
+        return;
+      }
+      try {
+        const metaSnap = await getDocFromServer(doc(db, 'settings', 'catalog_meta'));
+        if (metaSnap.exists() && metaSnap.data()?.initialSeeded === true) {
+          catalogSeededRef.current = true;
+          safeStorage.setItem('hb_catalog_seeded', '1');
+          setProducts([]);
+          persistProductsCache([]);
+          return;
+        }
+      } catch {
+        // Proceed with seeding only if never seeded locally
+      }
+
+      catalogSeededRef.current = true;
+      safeStorage.setItem('hb_catalog_seeded', '1');
+      setDoc(
+        doc(db, 'settings', 'catalog_meta'),
+        { initialSeeded: true, updatedAt: new Date().toISOString() },
+        { merge: true }
+      ).catch(() => {});
+
       const storedDeleted = safeStorage.getJSON<string[]>('hb_deleted_product_ids', []);
       const deletedSet = new Set([...deletedIdsRef.current, ...storedDeleted]);
       const seedable = INITIAL_PRODUCTS.filter((p) => !deletedSet.has(p.id));
@@ -752,8 +805,17 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .then((serverSnap) => {
         hasVerifiedServerProductsRef.current = true;
         if (serverSnap.empty && pendingProductWritesRef.current.size === 0) {
-          seedInitialProductsToFirestore();
+          seedInitialProductsIfNeverSeeded().catch(() => {});
           return;
+        }
+        if (!serverSnap.empty && !catalogSeededRef.current) {
+          catalogSeededRef.current = true;
+          safeStorage.setItem('hb_catalog_seeded', '1');
+          setDoc(
+            doc(db, 'settings', 'catalog_meta'),
+            { initialSeeded: true, updatedAt: new Date().toISOString() },
+            { merge: true }
+          ).catch(() => {});
         }
         const docsList: Array<{ id: string; data: StoredProduct }> = [];
         serverSnap.forEach((snapDoc) => {
@@ -776,7 +838,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           if (!hasVerifiedServerProductsRef.current) {
             hasVerifiedServerProductsRef.current = true;
-            seedInitialProductsToFirestore();
+            seedInitialProductsIfNeverSeeded().catch(() => {});
+          } else if (catalogSeededRef.current) {
+            setProducts([]);
+            persistProductsCache([]);
           }
           return;
         }
@@ -853,9 +918,16 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateProduct = (updated: Product) => {
+    const previousProduct = products.find((p) => p.id === updated.id);
     const cleanProduct = prepareCleanProductForFirestore(updated, false);
     pendingProductWritesRef.current.set(cleanProduct.id, cleanProduct);
     syncPendingWritesToStorage();
+
+    // Clean up any replaced/removed images from Cloudinary & local media store
+    const orphanUrls = collectOrphanUrlsOnProductUpdate(previousProduct, cleanProduct, products);
+    if (orphanUrls.length > 0) {
+      deleteMediaAssetsForUrls(orphanUrls).catch(() => {});
+    }
 
     setProducts((prev) => {
       const next = prev.map((p) => (p.id === cleanProduct.id ? cleanProduct : p));
@@ -883,13 +955,13 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const addProduct = (product: Product) => {
-    // If this product ID was previously in deleted list, remove it from tombstones
+    // If this product ID was previously in starter deleted list, clear it
     if (deletedIdsRef.current.includes(product.id)) {
       const nextDeleted = deletedIdsRef.current.filter((id) => id !== product.id);
       deletedIdsRef.current = nextDeleted;
       setDeletedProductIds(nextDeleted);
       safeStorage.setJSON('hb_deleted_product_ids', nextDeleted);
-      setDoc(doc(db, 'settings', 'deleted_products'), { ids: nextDeleted }, { merge: true }).catch(() => {});
+      setDoc(doc(db, 'settings', 'deleted_products'), { ids: nextDeleted }).catch(() => {});
     }
 
     const cleanProduct = prepareCleanProductForFirestore(product, true);
@@ -924,45 +996,74 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const deleteProduct = (productId: string) => {
     const prod = products.find((p) => p.id === productId);
+    const remainingProducts = products.filter((p) => p.id !== productId);
+
+    // 1. Cancel any pending optimistic write for this product
     pendingProductWritesRef.current.delete(productId);
     syncPendingWritesToStorage();
-    const updatedDeleted = Array.from(new Set([...deletedIdsRef.current, productId]));
 
-    // 1. Immediately store in persistent tombstone state & localStorage
-    deletedIdsRef.current = updatedDeleted;
-    setDeletedProductIds(updatedDeleted);
-    safeStorage.setJSON('hb_deleted_product_ids', updatedDeleted);
+    // 2. Delete uploaded images from Cloudinary / media store if not used by other products
+    const orphanImageUrls = collectOrphanProductUrls(prod, remainingProducts);
+    if (orphanImageUrls.length > 0) {
+      deleteMediaAssetsForUrls(orphanImageUrls).catch(() => {});
+    }
 
-    // 2. Filter products state & local storage
-    setProducts((prev) => {
-      const updatedProducts = prev.filter((p) => p.id !== productId);
-      persistProductsCache(updatedProducts);
-      return updatedProducts;
-    });
+    // 3. Remove product completely from React state and local storage cache
+    setProducts(remainingProducts);
+    persistProductsCache(remainingProducts);
 
-    // 3. Purge from cart and wishlist immediately
+    // 4. Purge from cart, wishlist, reviews, and activity logs so ZERO name/image/details remain locally
     setCart((prev) => prev.filter((item) => item.product.id !== productId));
     setWishlist((prev) => prev.filter((id) => id !== productId));
+    purgeProductDependenciesRef.current(
+      productId,
+      [prod?.nameBn || '', prod?.name || ''].filter(Boolean)
+    );
 
-    // 4. Delete document from Firestore
+    // 5. Directly delete product document (all details + embedded images) from Firestore
     deleteDoc(doc(db, 'products', productId)).catch((err) => {
       console.error('[Firestore deleteProduct Error]:', err);
+      showToast(
+        language === 'bn'
+          ? 'সতর্কতা: ক্লাউড ডাটাবেজ থেকে পণ্যটি মুছতে সমস্যা হয়েছে'
+          : 'Warning: Failed to delete product from cloud database'
+      );
     });
 
-    // 5. Persist tombstone to Firestore so no reload, restart or other device restores it
+    // 6. Keep ZERO trace of custom deleted products (name, image, or ID) in Firestore tombstones
+    const starterOnlyIds = Array.from(
+      new Set(
+        [...deletedIdsRef.current, ...(INITIAL_PRODUCT_IDS.current.has(productId) ? [productId] : [])]
+          .filter((id) => INITIAL_PRODUCT_IDS.current.has(id))
+      )
+    );
+    deletedIdsRef.current = starterOnlyIds;
+    setDeletedProductIds(starterOnlyIds);
+    safeStorage.setJSON('hb_deleted_product_ids', starterOnlyIds);
+
+    if (starterOnlyIds.length > 0) {
+      setDoc(
+        doc(db, 'settings', 'deleted_products'),
+        sanitizeForFirestore({ ids: starterOnlyIds })
+      ).catch(() => {});
+    } else {
+      deleteDoc(doc(db, 'settings', 'deleted_products')).catch(() => {});
+    }
+
+    // Mark catalog seeded so deleting all products never auto-reseeds starter items
+    catalogSeededRef.current = true;
+    safeStorage.setItem('hb_catalog_seeded', '1');
     setDoc(
-      doc(db, 'settings', 'deleted_products'),
-      sanitizeForFirestore({
-        ids: updatedDeleted,
-        lastDeletedId: productId,
-        lastDeletedName: prod?.nameBn || productId,
-        updatedAt: new Date().toISOString(),
-      }),
+      doc(db, 'settings', 'catalog_meta'),
+      { initialSeeded: true, updatedAt: new Date().toISOString() },
       { merge: true }
     ).catch(() => {});
 
-    logActivity('Product Deleted', 'Products', `স্থায়ীভাবে পণ্য ডিলিট করা হয়েছে: ${prod?.nameBn || productId}`, productId);
-    showToast(language === 'bn' ? 'পণ্যটি স্থায়ীভাবে ডিলিট করা হয়েছে এবং এটি আর কখনো ফিরে আসবে না' : 'Product permanently deleted');
+    showToast(
+      language === 'bn'
+        ? 'পণ্য ও এর সকল ছবি ও তথ্য সব ডাটাবেজ থেকে স্থায়ীভাবে মুছে ফেলা হয়েছে'
+        : 'Product, images, and all details permanently deleted from all databases'
+    );
   };
 
   // Couriers
@@ -1589,6 +1690,19 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     safeStorage.setJSON('hb_reviews', reviews);
   }, [reviews]);
+
+  purgeProductDependenciesRef.current = (productId: string, names: string[]) => {
+    setReviews((prev) => {
+      const next = purgeProductReviews(prev, productId);
+      safeStorage.setJSON('hb_reviews', next);
+      return next;
+    });
+    setActivityLogs((prev) => {
+      const next = purgeProductActivityLogs(prev, productId, names);
+      safeStorage.setJSON('hb_activity_logs', next);
+      return next;
+    });
+  };
 
   const updateReviewStatus = (reviewId: string, status: 'Approved' | 'Pending' | 'Hidden', reply?: string) => {
     setReviews((prev) =>

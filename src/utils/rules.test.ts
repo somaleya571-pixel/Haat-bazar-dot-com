@@ -31,7 +31,18 @@ import {
   matchesCategoryFilter,
   seededShuffle,
 } from './productDiscovery.js';
-import type { Product } from '../types/index.js';
+import {
+  UPLOADED_MEDIA_TOKENS_KEY,
+  collectOrphanProductUrls,
+  collectOrphanUrlsOnProductUpdate,
+  deleteMediaAssetsForUrls,
+  getRecordedMediaTokens,
+  purgeProductActivityLogs,
+  purgeProductReviews,
+  recordUploadedMediaAsset,
+} from './mediaCleanup.js';
+import { safeStorage } from './safeStorage.js';
+import type { ActivityLog, Product, ProductReview } from '../types/index.js';
 
 test('calculateEffectivePrice applies discount when within active dates', () => {
   const now = new Date('2026-11-06T12:00:00Z');
@@ -241,4 +252,159 @@ test('productDiscovery surfaces newest, high-discount, and popular items and rot
   assert.equal(matchesCategoryFilter(makeProd({ category: 'Rice' }), 'Rice, Dal & Grains'), true);
   assert.equal(matchesCategoryFilter(makeProd({ category: 'Spices' }), 'Spices & Masala'), true);
   assert.equal(matchesCategoryFilter(makeProd({ category: 'Honey' }), 'Spices & Masala'), false);
+});
+
+test('mediaCleanup detects orphan URLs, deletes Cloudinary tokens + storage, and purges reviews/logs', async () => {
+  const baseProd = (overrides: Partial<Product>): Product => ({
+    id: 'prod-1',
+    name: 'Mustard Oil',
+    nameBn: 'সরিষার তেল',
+    category: 'Oil',
+    categoryBn: 'তেল',
+    regularPrice: 300,
+    discountPercentage: 0,
+    expiryDate: '2028-01-01',
+    description: 'desc',
+    descriptionBn: 'বিবরণ',
+    stock: 10,
+    rating: 4.8,
+    reviewCount: 2,
+    image: 'https://res.cloudinary.com/demo/image/upload/v1/unique-main.jpg',
+    images: [
+      'https://res.cloudinary.com/demo/image/upload/v1/unique-main.jpg',
+      'https://res.cloudinary.com/demo/image/upload/v1/shared-gallery.jpg',
+      'https://res.cloudinary.com/demo/image/upload/v1/unique-extra.jpg',
+    ],
+    unit: '1 L',
+    isAvailable: true,
+    specifications: {},
+    ...overrides,
+  });
+
+  const target = baseProd({});
+  const other = baseProd({
+    id: 'prod-2',
+    name: 'Ghee',
+    nameBn: 'ঘি',
+    image: 'https://res.cloudinary.com/demo/image/upload/v1/shared-gallery.jpg',
+    images: ['https://res.cloudinary.com/demo/image/upload/v1/shared-gallery.jpg'],
+  });
+
+  // Delete cleanup: unique images only, preserving shared image still used by prod-2
+  const orphanOnDelete = collectOrphanProductUrls(target, [other]);
+  assert.deepEqual(orphanOnDelete, [
+    'https://res.cloudinary.com/demo/image/upload/v1/unique-main.jpg',
+    'https://res.cloudinary.com/demo/image/upload/v1/unique-extra.jpg',
+  ]);
+
+  // Update cleanup: removing unique-extra while keeping unique-main and replacing shared-gallery
+  const updatedTarget = baseProd({
+    images: ['https://res.cloudinary.com/demo/image/upload/v1/unique-main.jpg'],
+  });
+  const orphanOnUpdate = collectOrphanUrlsOnProductUpdate(target, updatedTarget, [other]);
+  assert.deepEqual(orphanOnUpdate, [
+    'https://res.cloudinary.com/demo/image/upload/v1/unique-extra.jpg',
+  ]);
+
+  // Cloudinary delete_by_token + safeStorage cleanup
+  safeStorage.removeItem(UPLOADED_MEDIA_TOKENS_KEY);
+  recordUploadedMediaAsset({
+    url: 'https://res.cloudinary.com/demo/image/upload/v1/unique-main.jpg',
+    cloudName: 'demo_cloud',
+    publicId: 'unique-main',
+    deleteToken: 'del-tok-123',
+    uploadedAt: '2026-11-28T04:00:00Z',
+  });
+  recordUploadedMediaAsset({
+    url: 'https://res.cloudinary.com/demo/image/upload/v1/shared-gallery.jpg',
+    cloudName: 'demo_cloud',
+    publicId: 'shared-gallery',
+    deleteToken: 'del-tok-keep',
+    uploadedAt: '2026-11-28T04:01:00Z',
+  });
+
+  const fetchCalls: Array<{ url: string; body: string }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    fetchCalls.push({
+      url: String(input),
+      body: init?.body ? String(init.body) : '',
+    });
+    return new Response(JSON.stringify({ result: 'ok' }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    await deleteMediaAssetsForUrls([
+      'https://res.cloudinary.com/demo/image/upload/v1/unique-main.jpg',
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(fetchCalls[0].url, 'https://api.cloudinary.com/v1_1/demo_cloud/delete_by_token');
+  assert.equal(fetchCalls[0].body, 'token=del-tok-123');
+  const remainingTokens = getRecordedMediaTokens();
+  assert.equal(remainingTokens['https://res.cloudinary.com/demo/image/upload/v1/unique-main.jpg'], undefined);
+  assert.ok(remainingTokens['https://res.cloudinary.com/demo/image/upload/v1/shared-gallery.jpg']);
+
+  // Deleting the last token removes the storage key completely
+  safeStorage.removeItem(UPLOADED_MEDIA_TOKENS_KEY);
+
+  // Review & Activity Log purging removes all traces of deleted product
+  const reviews: ProductReview[] = [
+    {
+      id: 'rev-1',
+      productId: 'prod-1',
+      customerName: 'Rahim',
+      rating: 5,
+      comment: 'Great',
+      date: '2026-11-28T04:00:00Z',
+      isVerifiedPurchase: true,
+    },
+    {
+      id: 'rev-2',
+      productId: 'prod-2',
+      customerName: 'Karim',
+      rating: 4,
+      comment: 'Nice',
+      date: '2026-11-28T04:00:00Z',
+      isVerifiedPurchase: true,
+    },
+  ];
+  assert.deepEqual(purgeProductReviews(reviews, 'prod-1').map((r) => r.id), ['rev-2']);
+
+  const logs: ActivityLog[] = [
+    {
+      id: 'log-1',
+      adminName: 'Admin',
+      adminRole: 'Super Admin',
+      action: 'Product Added',
+      module: 'Products',
+      details: 'Added সরিষার তেল',
+      timestamp: '2026-11-28T04:00:00Z',
+      recordId: 'prod-1',
+    },
+    {
+      id: 'log-2',
+      adminName: 'Admin',
+      adminRole: 'Super Admin',
+      action: 'Product Updated',
+      module: 'Products',
+      details: 'Updated Mustard Oil price',
+      timestamp: '2026-11-28T04:05:00Z',
+    },
+    {
+      id: 'log-3',
+      adminName: 'Customer',
+      adminRole: 'Authorized Staff',
+      action: 'Order Placed',
+      module: 'Orders',
+      details: 'Order HB-2026-00001 confirmed',
+      timestamp: '2026-11-28T04:10:00Z',
+      recordId: 'HB-2026-00001',
+    },
+  ];
+  const purgedLogs = purgeProductActivityLogs(logs, 'prod-1', ['সরিষার তেল', 'Mustard Oil']);
+  assert.deepEqual(purgedLogs.map((l) => l.id), ['log-3']);
 });

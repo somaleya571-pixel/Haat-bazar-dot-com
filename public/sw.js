@@ -4,13 +4,11 @@
  * and Firestore dynamic content are never stuck in stale caches across browsers.
  */
 
-const CACHE_VERSION = 'haat-bazar-v1.0.2';
+const CACHE_VERSION = 'haat-bazar-v2.0.0';
 const STATIC_CACHE_NAME = `static-${CACHE_VERSION}`;
 
-// Static shell assets to cache on install
+// Static media shell assets to cache on install (never precache HTML documents)
 const PRECACHE_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/assets/haat_bazar_official_logo.png',
   '/assets/haat_bazar_banner.png',
@@ -65,22 +63,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests (HTML documents): NETWORK FIRST with fallback
-  // This guarantees that any new deployment or HTML bundle update is picked up immediately!
+  // Navigation requests (HTML documents): STRICT NETWORK FIRST (bypass HTTP cache)
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
-          // Re-cache fresh HTML
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(STATIC_CACHE_NAME).then((cache) => cache.put(request, responseClone));
-          }
-          return networkResponse;
-        })
-        .catch(() => {
-          return caches.match('/index.html').then((cached) => cached || caches.match('/'));
-        })
+      fetch(new Request(request, { cache: 'no-store' })).catch(() => {
+        return caches.match('/index.html').then((cached) => cached || caches.match('/'));
+      })
     );
     return;
   }

@@ -12,6 +12,10 @@ import {
   Sparkles
 } from 'lucide-react';
 import { safeStorage } from '../utils/safeStorage';
+import {
+  recordUploadedMediaAsset,
+  deleteMediaAssetsForUrls,
+} from '../utils/mediaCleanup';
 
 interface CloudinaryImageUploaderProps {
   currentImageUrl?: string;
@@ -71,7 +75,7 @@ async function compressImageFileToDataUrl(file: File): Promise<string> {
       ctx.fillRect(0, 0, width, height);
       ctx.drawImage(img, 0, 0, width, height);
 
-      // Try progressive JPEG compression so the Data URL fits cleanly in Firestore AND Google Sheets (< 45,000 chars)
+      // Try progressive JPEG compression so the Data URL fits cleanly in Firestore (< 45,000 chars)
       const qualities = [0.76, 0.62, 0.48, 0.36];
       let output = canvas.toDataURL('image/jpeg', qualities[0]);
       for (let i = 1; i < qualities.length && output.length > 44000; i++) {
@@ -187,6 +191,14 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
       if (response.ok) {
         const data = await response.json();
         const uploadedUrl = data.secure_url || data.url;
+        const resolvedCloudName = cloudName.trim() || 'haatbazar-media';
+        recordUploadedMediaAsset({
+          url: uploadedUrl,
+          cloudName: resolvedCloudName,
+          publicId: data.public_id,
+          deleteToken: data.delete_token,
+          uploadedAt: new Date().toISOString(),
+        });
         setPreviewUrl(uploadedUrl);
         setManualUrlInput(uploadedUrl);
         onImageUploaded(uploadedUrl);
@@ -266,6 +278,10 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
 
   const handleRemoveImage = (e: React.MouseEvent) => {
     e.stopPropagation();
+    const urlToDelete = previewUrl || manualUrlInput;
+    if (urlToDelete) {
+      deleteMediaAssetsForUrls([urlToDelete]).catch(() => {});
+    }
     setPreviewUrl('');
     setManualUrlInput('');
     onImageUploaded('');

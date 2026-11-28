@@ -10,8 +10,11 @@ export function registerServiceWorker() {
   // Prevent registration in local dev if not desired, or register to manage cache
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register('/sw.js')
+      .register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
+        // Trigger immediate update check so stale bundles are cleared right away
+        registration.update().catch(() => {});
+
         // Check for updates periodically
         setInterval(() => {
           registration.update().catch(() => {});
