@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Package,
   Truck,
@@ -13,31 +13,55 @@ import {
   XCircle,
   AlertTriangle,
   X,
+  Trash2,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { formatCurrency } from '../utils/pricing';
+import { getOrderCancellationStatus } from '../utils/order';
 import { Order } from '../types';
 
 export const MyOrdersPage: React.FC = () => {
-  const { orders, navigateTo, language, cancelCustomerOrder } = useShop();
+  const {
+    orders,
+    navigateTo,
+    language,
+    cancelCustomerOrder,
+    deleteCustomerOrder,
+    websiteSettings,
+  } = useShop();
 
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchId, setSearchId] = useState<string>('');
   const [cancellingOrder, setCancellingOrder] = useState<Order | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState<Order | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('ভুল পণ্য অর্ডার করেছিলাম');
   const [customReason, setCustomReason] = useState<string>('');
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const cancellationHours = websiteSettings.orderCancellationHours ?? 12;
 
   const tabs = [
     { id: 'all', labelBn: 'সকল অর্ডার', labelEn: 'All Orders' },
     { id: 'Pending', labelBn: 'পেন্ডিং', labelEn: 'Pending' },
+    { id: 'Confirmed', labelBn: 'কনফার্মড', labelEn: 'Confirmed' },
     { id: 'Processing', labelBn: 'প্রসেসিং', labelEn: 'Processing' },
     { id: 'Shipped', labelBn: 'শিপড', labelEn: 'Shipped' },
     { id: 'Delivered', labelBn: 'ডেলিভার্ড', labelEn: 'Delivered' },
     { id: 'Cancelled', labelBn: 'বাতিলকৃত', labelEn: 'Cancelled' },
   ];
 
+  const matchesTab = (order: Order, tabId: string) => {
+    if (tabId === 'all') return true;
+    return order.status === tabId;
+  };
+
   const filteredOrders = orders.filter((order) => {
-    if (activeTab !== 'all' && order.status !== activeTab) {
+    if (!matchesTab(order, activeTab)) {
       return false;
     }
     if (searchId.trim()) {
@@ -57,6 +81,7 @@ export const MyOrdersPage: React.FC = () => {
       case 'Out for Delivery':
         return 'bg-sky-100 text-sky-800 border-sky-200';
       case 'Processing':
+      case 'Confirmed':
       case 'Order Confirmed':
         return 'bg-amber-100 text-amber-800 border-amber-200';
       case 'Cancelled':
@@ -112,10 +137,7 @@ export const MyOrdersPage: React.FC = () => {
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         {tabs.map((tab) => {
           const isSelected = activeTab === tab.id;
-          const count =
-            tab.id === 'all'
-              ? orders.length
-              : orders.filter((o) => o.status === tab.id).length;
+          const count = orders.filter((o) => matchesTab(o, tab.id)).length;
           return (
             <button
               key={tab.id}
@@ -152,127 +174,171 @@ export const MyOrdersPage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredOrders.map((order) => (
-            <div
-              key={order.id}
-              className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 shadow-xs space-y-4 hover:border-[#007A3D]/40 transition-colors"
-            >
-              {/* Order Card Header */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-sm text-[#007A3D]">
-                    {order.id}
-                  </span>
-                  <span className="text-xs text-gray-400">•</span>
-                  <span className="text-xs text-gray-500">{order.date}</span>
-                </div>
+          {filteredOrders.map((order) => {
+            const cancelStatus = getOrderCancellationStatus(order, cancellationHours, now);
 
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${getStatusBadge(
-                      order.status
-                    )}`}
-                  >
-                    {order.status}
-                  </span>
-                </div>
-              </div>
+            return (
+              <div
+                key={order.id}
+                className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 shadow-xs space-y-4 hover:border-[#007A3D]/40 transition-colors"
+              >
+                {/* Order Card Header */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-sm text-[#007A3D]">
+                      {order.id}
+                    </span>
+                    <span className="text-xs text-gray-400">•</span>
+                    <span className="text-xs text-gray-500">{order.date}</span>
+                  </div>
 
-              {/* Items Preview */}
-              <div className="space-y-2">
-                {order.items.map((item) => (
-                  <div key={item.productId} className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={item.image}
-                        alt=""
-                        className="w-10 h-10 object-contain rounded-lg bg-gray-50 p-1 border border-gray-100"
-                      />
-                      <div>
-                        <p className="font-semibold text-gray-900">{item.nameBn || item.name}</p>
-                        <span className="text-[11px] text-gray-400">
-                          {item.quantity} x {formatCurrency(item.price, language)}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!cancelStatus.isTerminalStatus && (
+                      <span
+                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                          cancelStatus.isExpired
+                            ? 'bg-gray-100 text-gray-500 border-gray-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3" />
+                        <span>
+                          {language === 'bn'
+                            ? cancelStatus.isExpired
+                              ? 'বাতিল/ডিলিট সময়সীমা শেষ'
+                              : `বাতিল/ডিলিট: ${cancelStatus.remainingLabelBn}`
+                            : cancelStatus.isExpired
+                              ? 'Cancel/Delete window expired'
+                              : `Cancel/Delete: ${cancelStatus.remainingLabelEn}`}
                         </span>
-                      </div>
-                    </div>
-                    <span className="font-bold text-gray-800">
-                      {formatCurrency(item.price * item.quantity, language)}
+                      </span>
+                    )}
+
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${getStatusBadge(
+                        order.status
+                      )}`}
+                    >
+                      {order.status}
                     </span>
                   </div>
-                ))}
-              </div>
-
-              {/* Order Card Footer & Actions */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100">
-                <div className="text-xs">
-                  <span className="text-gray-500">মোট মূল্য: </span>
-                  <strong className="text-sm font-black text-gray-900">
-                    {formatCurrency(order.totalAmount, language)}
-                  </strong>
-                  <span className="text-[11px] text-gray-400 ml-2">
-                    ({order.paymentMethod})
-                  </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => navigateTo('order-tracking', { orderId: order.id })}
-                    className="px-3 py-1.5 bg-[#007A3D] hover:bg-[#006030] text-white text-xs font-bold rounded-lg shadow-xs transition-colors flex items-center gap-1.5"
-                  >
-                    <Truck className="w-3.5 h-3.5" />
-                    <span>ট্র্যাক করুন</span>
-                  </button>
+                {/* Items Preview */}
+                <div className="space-y-2">
+                  {order.items.map((item) => (
+                    <div key={item.productId} className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={item.image}
+                          alt=""
+                          className="w-10 h-10 object-contain rounded-lg bg-gray-50 p-1 border border-gray-100"
+                        />
+                        <div>
+                          <p className="font-semibold text-gray-900">{item.nameBn || item.name}</p>
+                          <span className="text-[11px] text-gray-400">
+                            {item.quantity} x {formatCurrency(item.price, language)}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="font-bold text-gray-800">
+                        {formatCurrency(item.price * item.quantity, language)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
 
-                  <button
-                    onClick={() => navigateTo('order-confirmation', { orderId: order.id })}
-                    className="px-3 py-1.5 border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>রসিদ</span>
-                  </button>
+                {/* Order Card Footer & Actions */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100">
+                  <div className="text-xs">
+                    <span className="text-gray-500">মোট মূল্য: </span>
+                    <strong className="text-sm font-black text-gray-900">
+                      {formatCurrency(order.totalAmount, language)}
+                    </strong>
+                    <span className="text-[11px] text-gray-400 ml-2">
+                      ({order.paymentMethod})
+                    </span>
+                  </div>
 
-                  {(order.status === 'Pending' || order.status === 'New Order') && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
-                      onClick={() => {
-                        setCancellingOrder(order);
-                        setCancelReason('ভুল পণ্য অর্ডার করেছিলাম');
-                        setCustomReason('');
-                      }}
-                      className="px-3 py-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                      title="পেন্ডিং অর্ডার বাতিল করুন"
+                      onClick={() => navigateTo('order-tracking', { orderId: order.id })}
+                      className="px-3 py-1.5 bg-[#007A3D] hover:bg-[#006030] text-white text-xs font-bold rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>অর্ডার বাতিল</span>
+                      <Truck className="w-3.5 h-3.5" />
+                      <span>ট্র্যাক করুন</span>
                     </button>
-                  )}
 
-                  {order.status === 'Delivered' && (
-                    <>
-                      <button
-                        onClick={() => navigateTo('returns', { orderId: order.id })}
-                        className="px-3 py-1.5 border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1"
-                        title="রিটার্ন আবেদন"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>রিটার্ন</span>
-                      </button>
+                    <button
+                      onClick={() => navigateTo('order-confirmation', { orderId: order.id })}
+                      className="px-3 py-1.5 border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>রসিদ</span>
+                    </button>
 
+                    {cancelStatus.canCancel && (
                       <button
-                        onClick={() =>
-                          navigateTo('reviews', { productId: order.items[0]?.productId })
+                        onClick={() => {
+                          setCancellingOrder(order);
+                          setCancelReason('ভুল পণ্য অর্ডার করেছিলাম');
+                          setCustomReason('');
+                        }}
+                        className="px-3 py-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                        title={
+                          language === 'bn'
+                            ? 'নির্ধারিত সময়সীমার মধ্যে অর্ডার বাতিল করুন'
+                            : 'Cancel order within allowed window'
                         }
-                        className="px-3 py-1.5 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1"
-                        title="রিভিউ দিন"
                       >
-                        <Star className="w-3.5 h-3.5" />
-                        <span>রিভিউ</span>
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>{language === 'bn' ? 'অর্ডার বাতিল' : 'Cancel Order'}</span>
                       </button>
-                    </>
-                  )}
+                    )}
+
+                    {cancelStatus.canDelete && (
+                      <button
+                        onClick={() => setDeletingOrder(order)}
+                        className="px-3 py-1.5 border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                        title={
+                          language === 'bn'
+                            ? 'অর্ডার স্থায়ীভাবে ডিলিট করুন'
+                            : 'Delete order permanently'
+                        }
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{language === 'bn' ? 'অর্ডার ডিলিট' : 'Delete Order'}</span>
+                      </button>
+                    )}
+
+                    {order.status === 'Delivered' && (
+                      <>
+                        <button
+                          onClick={() => navigateTo('returns', { orderId: order.id })}
+                          className="px-3 py-1.5 border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                          title="রিটার্ন আবেদন"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>রিটার্ন</span>
+                        </button>
+
+                        <button
+                          onClick={() =>
+                            navigateTo('reviews', { productId: order.items[0]?.productId })
+                          }
+                          className="px-3 py-1.5 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                          title="রিভিউ দিন"
+                        >
+                          <Star className="w-3.5 h-3.5" />
+                          <span>রিভিউ</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -334,7 +400,7 @@ export const MyOrdersPage: React.FC = () => {
             </div>
 
             <p className="text-[11px] text-gray-500 leading-relaxed">
-              পেন্ডিং অর্ডার বাতিল করলে আপনার কোনো চার্জ কাটা হবে না। নিশ্চিত করতে নিচের বাটনে চাপ দিন।
+              নির্ধারিত {cancellationHours} ঘণ্টার সময়সীমার মধ্যে অর্ডার বাতিল করলে আপনার কোনো চার্জ কাটা হবে না। নিশ্চিত করতে নিচের বাটনে চাপ দিন।
             </p>
 
             <div className="pt-2 flex gap-3">
@@ -355,6 +421,52 @@ export const MyOrdersPage: React.FC = () => {
                 className="w-1/2 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
               >
                 বাতিল নিশ্চিত করুন
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Customer Permanent Order Delete Modal */}
+      {deletingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200 dark:border-gray-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
+              <div className="flex items-center gap-2 text-rose-600">
+                <Trash2 className="w-5 h-5" />
+                <h3 className="font-bold text-base text-gray-900 dark:text-gray-100">
+                  {language === 'bn' ? 'অর্ডার স্থায়ীভাবে ডিলিট করুন' : 'Delete Order Permanently'}
+                </h3>
+              </div>
+              <button
+                onClick={() => setDeletingOrder(null)}
+                className="p-1 rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+              আপনি কি নিশ্চিত যে অর্ডার <strong className="font-mono text-[#007A3D]">{deletingOrder.id}</strong> ({formatCurrency(deletingOrder.totalAmount, language)}) স্থায়ীভাবে মুছে ফেলতে চান? নির্ধারিত {cancellationHours} ঘণ্টার মধ্যে এটি ডিলিট করা সম্ভব।
+            </p>
+
+            <div className="pt-2 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setDeletingOrder(null)}
+                className="w-1/2 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 text-xs font-bold rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
+              >
+                ফিরে যান (Keep)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteCustomerOrder(deletingOrder.id);
+                  setDeletingOrder(null);
+                }}
+                className="w-1/2 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+              >
+                হ্যাঁ, স্থায়ীভাবে ডিলিট করুন
               </button>
             </div>
           </div>

@@ -139,11 +139,19 @@ export const ProductDetailsPage: React.FC = () => {
         {/* Right: Product Meta & Purchase Panel */}
         <div className="space-y-4 flex flex-col justify-between">
           <div className="space-y-3">
-            {/* Category & Stock */}
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-                {language === 'bn' ? product.categoryBn : product.category}
-              </span>
+            {/* Category, Free Delivery & Stock */}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+                  {language === 'bn' ? product.categoryBn : product.category}
+                </span>
+                {product.isFreeDelivery && (
+                  <span className="text-xs font-bold text-white bg-[#007A3D] px-3 py-1 rounded-full inline-flex items-center gap-1.5 shadow-2xs">
+                    <Truck className="w-3.5 h-3.5" />
+                    <span>{language === 'bn' ? 'ফ্রি ডেলিভারি' : 'Free Delivery'}</span>
+                  </span>
+                )}
+              </div>
 
               <div className="flex items-center gap-1.5 text-xs font-bold">
                 {product.stock > 0 && !isExpired ? (

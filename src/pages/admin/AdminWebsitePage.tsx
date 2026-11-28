@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useShop } from '../../context/ShopContext';
 import { BrandLogo } from '../../components/BrandLogo';
 import { 
@@ -6,9 +6,9 @@ import {
   Image as ImageIcon, 
   Megaphone, 
   FileText, 
-  Save, 
   CheckCircle,
-  Truck
+  Truck,
+  Clock
 } from 'lucide-react';
 import { CloudinaryImageUploader } from '../../components/CloudinaryImageUploader';
 import { FormFooter } from '../../components/FormFooter';
@@ -28,19 +28,27 @@ export const AdminWebsitePage: React.FC = () => {
     showToast('ব্র্যান্ডিং সেটিংস রিসেট করা হয়েছে');
   };
 
-  // Announcement
+  // Announcement, Free Delivery & Order Cancellation Rules
   const [announcementActive, setAnnouncementActive] = useState(websiteSettings.announcementActive);
   const [announcementText, setAnnouncementText] = useState(websiteSettings.announcementText);
+  const [freeDeliveryEnabled, setFreeDeliveryEnabled] = useState(websiteSettings.freeDeliveryEnabled !== false);
   const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState(websiteSettings.freeDeliveryThreshold);
+  const [orderCancellationHours, setOrderCancellationHours] = useState(websiteSettings.orderCancellationHours ?? 12);
+
   const isAnnouncementDirty =
     announcementActive !== websiteSettings.announcementActive ||
     announcementText !== websiteSettings.announcementText ||
-    Number(freeDeliveryThreshold) !== Number(websiteSettings.freeDeliveryThreshold);
+    freeDeliveryEnabled !== (websiteSettings.freeDeliveryEnabled !== false) ||
+    Number(freeDeliveryThreshold) !== Number(websiteSettings.freeDeliveryThreshold) ||
+    Number(orderCancellationHours) !== Number(websiteSettings.orderCancellationHours ?? 12);
+
   const handleClearAnnouncement = () => {
     setAnnouncementActive(websiteSettings.announcementActive);
     setAnnouncementText(websiteSettings.announcementText);
+    setFreeDeliveryEnabled(websiteSettings.freeDeliveryEnabled !== false);
     setFreeDeliveryThreshold(websiteSettings.freeDeliveryThreshold);
-    showToast('অ্যানাউন্সমেন্ট সেটিংস রিসেট করা হয়েছে');
+    setOrderCancellationHours(websiteSettings.orderCancellationHours ?? 12);
+    showToast('ডেলিভারি ও অর্ডার সেটিংস রিসেট করা হয়েছে');
   };
 
   // Banners
@@ -63,6 +71,29 @@ export const AdminWebsitePage: React.FC = () => {
     showToast('পলিসি সেটিংস রিসেট করা হয়েছে');
   };
 
+  // Keep form fields aligned when websiteSettings syncs from Firestore
+  const lastSyncedSettingsRef = useRef(websiteSettings);
+  useEffect(() => {
+    const prev = lastSyncedSettingsRef.current;
+    if (logoUrl === prev.logoUrl) setLogoUrl(websiteSettings.logoUrl);
+    if (footerNotice === prev.footerNotice) setFooterNotice(websiteSettings.footerNotice);
+    if (announcementActive === prev.announcementActive) setAnnouncementActive(websiteSettings.announcementActive);
+    if (announcementText === prev.announcementText) setAnnouncementText(websiteSettings.announcementText);
+    if (freeDeliveryEnabled === (prev.freeDeliveryEnabled !== false)) {
+      setFreeDeliveryEnabled(websiteSettings.freeDeliveryEnabled !== false);
+    }
+    if (Number(freeDeliveryThreshold) === Number(prev.freeDeliveryThreshold)) {
+      setFreeDeliveryThreshold(websiteSettings.freeDeliveryThreshold);
+    }
+    if (Number(orderCancellationHours) === Number(prev.orderCancellationHours ?? 12)) {
+      setOrderCancellationHours(websiteSettings.orderCancellationHours ?? 12);
+    }
+    if (heroBannerUrl === prev.heroBannerUrl) setHeroBannerUrl(websiteSettings.heroBannerUrl);
+    if (termsContent === prev.termsContent) setTermsContent(websiteSettings.termsContent);
+    if (privacyContent === prev.privacyContent) setPrivacyContent(websiteSettings.privacyContent);
+    lastSyncedSettingsRef.current = websiteSettings;
+  }, [websiteSettings]);
+
   const handleSaveBranding = (e: React.FormEvent) => {
     e.preventDefault();
     updateWebsiteSettings({
@@ -74,12 +105,16 @@ export const AdminWebsitePage: React.FC = () => {
 
   const handleSaveAnnouncement = (e: React.FormEvent) => {
     e.preventDefault();
+    const safeThreshold = Math.max(0, Number(freeDeliveryThreshold) || 0);
+    const safeCancelHours = Math.max(0, Number(orderCancellationHours) || 0);
     updateWebsiteSettings({
       announcementActive,
       announcementText,
-      freeDeliveryThreshold: Number(freeDeliveryThreshold)
+      freeDeliveryEnabled,
+      freeDeliveryThreshold: safeThreshold,
+      orderCancellationHours: safeCancelHours,
     });
-    showToast('Announcement ticker settings saved!');
+    showToast('অ্যানাউন্সমেন্ট, ফ্রি ডেলিভারি ও অর্ডার বাতিল নীতিমালা সংরক্ষণ করা হয়েছে!');
   };
 
   const handleSaveBanners = (e: React.FormEvent) => {
@@ -134,7 +169,7 @@ export const AdminWebsitePage: React.FC = () => {
           }`}
         >
           <Megaphone className="w-4 h-4" />
-          Announcement Bar & Free Delivery
+          Announcement, Free Delivery & Order Rules
         </button>
         <button
           onClick={() => setActiveTab('banners')}
@@ -258,7 +293,7 @@ export const AdminWebsitePage: React.FC = () => {
         </form>
       )}
 
-      {/* Tab 2: Announcement & Threshold */}
+      {/* Tab 2: Announcement, Free Delivery & Order Rules */}
       {activeTab === 'announcement' && (
         <form onSubmit={handleSaveAnnouncement} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -276,12 +311,12 @@ export const AdminWebsitePage: React.FC = () => {
                 type="checkbox"
                 checked={announcementActive}
                 onChange={(e) => setAnnouncementActive(e.target.checked)}
-                className="w-5 h-5 accent-[#006B35] rounded"
+                className="w-5 h-5 accent-[#006B35] rounded cursor-pointer"
               />
             </label>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Announcement Text (Bengali / English)
@@ -294,19 +329,105 @@ export const AdminWebsitePage: React.FC = () => {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Free Delivery Order Threshold (৳)
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={freeDeliveryThreshold}
-                onChange={(e) => setFreeDeliveryThreshold(Number(e.target.value))}
-                className="w-full max-w-xs px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
-              />
-              <p className="text-[11px] text-slate-400 mt-1">
-                Orders with cart subtotal higher than this amount qualify for 100% free delivery.
+            {/* Global Free Delivery Settings Card */}
+            <div className="p-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="p-2 rounded-xl bg-emerald-100 text-[#006B35] shrink-0">
+                    <Truck className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-sm text-[#17231B]">
+                      বৈশ্বিক ফ্রি ডেলিভারি (Global Free Delivery Toggle)
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      চালু থাকলে নির্ধারিত সর্বনিম্ন অর্ডার পরিমাণের ওপর সারাদেশে ফ্রি ডেলিভারি কার্যকর হবে। বন্ধ থাকলে শুধুমাত্র স্বতন্ত্র ফ্রি-ডেলিভারি পণ্য ছাড়া বাকি পণ্যে ডেলিভারি চার্জ প্রযোজ্য হবে।
+                    </p>
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={freeDeliveryEnabled}
+                    onChange={(e) => setFreeDeliveryEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[#006B35] rounded cursor-pointer"
+                  />
+                  <span className={`text-xs font-bold ${freeDeliveryEnabled ? 'text-[#006B35]' : 'text-slate-500'}`}>
+                    {freeDeliveryEnabled ? 'চালু (Enabled)' : 'বন্ধ (Disabled)'}
+                  </span>
+                </label>
+              </div>
+
+              <div className={!freeDeliveryEnabled ? 'opacity-60' : ''}>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  ফ্রি ডেলিভারির সর্বনিম্ন অর্ডার পরিমাণ — Minimum Order Amount (৳)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={freeDeliveryThreshold}
+                  onChange={(e) => setFreeDeliveryThreshold(Number(e.target.value))}
+                  disabled={!freeDeliveryEnabled}
+                  className="w-full max-w-xs px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#006B35] disabled:bg-slate-100"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {freeDeliveryEnabled
+                    ? `কার্টের উপমোট ৳${freeDeliveryThreshold} বা তার বেশি হলে কাস্টমাররা ১০০% ফ্রি ডেলিভারি পাবেন।`
+                    : 'বৈশ্বিক ফ্রি ডেলিভারি বর্তমানে বন্ধ আছে — শুধুমাত্র স্বতন্ত্র ফ্রি ডেলিভারি পণ্যেই ফ্রি ডেলিভারি প্রযোজ্য হবে।'}
+                </p>
+              </div>
+            </div>
+
+            {/* Configurable Order Cancellation & Deletion Time Limit */}
+            <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-[#17231B]">
+                    কাস্টমার অর্ডার বাতিল ও ডিলিট সময়সীমা (Order Cancellation Window)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    অর্ডার কনফার্ম করার পরও কাস্টমার কত ঘণ্টার মধ্যে অর্ডার বাতিল বা স্থায়ীভাবে ডিলিট করতে পারবেন তা নির্ধারণ করুন (ডিফল্ট: ১২ ঘণ্টা)।
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    max="168"
+                    step="1"
+                    value={orderCancellationHours}
+                    onChange={(e) => setOrderCancellationHours(Math.max(0, Number(e.target.value)))}
+                    className="w-28 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#006B35]"
+                  />
+                  <span className="text-xs font-bold text-slate-600">ঘণ্টা (Hours)</span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[3, 4, 6, 10, 12, 24].map((hrs) => (
+                    <button
+                      key={hrs}
+                      type="button"
+                      onClick={() => setOrderCancellationHours(hrs)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        Number(orderCancellationHours) === hrs
+                          ? 'bg-[#006B35] text-white border-[#006B35]'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-[#006B35]'
+                      }`}
+                    >
+                      {hrs} ঘণ্টা
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                বর্তমান সেটিং: অর্ডার প্লেস করার পরবর্তী <strong>{orderCancellationHours} ঘণ্টা</strong> পর্যন্ত কাস্টমার অর্ডার বাতিল/ডিলিট করতে পারবেন। সময়সীমা পার হলে বা ডেলিভার্ড হলে বাতিল/ডিলিট বন্ধ হয়ে যাবে।
               </p>
             </div>
           </div>
@@ -315,7 +436,7 @@ export const AdminWebsitePage: React.FC = () => {
           <FormFooter
             onClear={handleClearAnnouncement}
             isDirty={isAnnouncementDirty}
-            saveText="অ্যানাউন্সমেন্ট সংরক্ষণ করুন (Save)"
+            saveText="সেটিংস সংরক্ষণ করুন (Save)"
             clearText="রিসেট করুন (Clear)"
           />
         </form>

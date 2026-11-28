@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShoppingCart,
   Search,
@@ -20,6 +20,7 @@ import {
   Package,
   Trash2,
   AlertTriangle,
+  Save,
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { Order, OrderStatus } from '../../types';
@@ -47,8 +48,8 @@ export const AdminOrdersPage: React.FC = () => {
     updateOrderPaymentStatus,
     deleteOrder,
     deleteCancelledOrders,
-    returns,
-    updateReturnStatus,
+    websiteSettings,
+    updateWebsiteSettings,
     showToast,
   } = useShop();
 
@@ -56,6 +57,13 @@ export const AdminOrdersPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [dateSearch, setDateSearch] = useState('');
+  const [cancellationHoursInput, setCancellationHoursInput] = useState<number>(
+    websiteSettings.orderCancellationHours ?? 12
+  );
+
+  useEffect(() => {
+    setCancellationHoursInput(websiteSettings.orderCancellationHours ?? 12);
+  }, [websiteSettings.orderCancellationHours]);
 
   // Permanent Delete Confirmation State
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
@@ -64,6 +72,12 @@ export const AdminOrdersPage: React.FC = () => {
   // Assign courier state inside modal
   const [assigningCourierId, setAssigningCourierId] = useState('');
   const [trackingNumberInput, setTrackingNumberInput] = useState('');
+
+  const handleSaveCancellationHours = () => {
+    const safeHours = Math.max(0, Number(cancellationHoursInput) || 0);
+    updateWebsiteSettings({ orderCancellationHours: safeHours });
+    showToast(`কাস্টমার অর্ডার বাতিল/ডিলিট সময়সীমা ${safeHours} ঘণ্টা নির্ধারণ করা হয়েছে`);
+  };
 
   const cancelledOrdersList = orders.filter((o) => o.status === 'Cancelled');
 
@@ -138,6 +152,62 @@ export const AdminOrdersPage: React.FC = () => {
           <span className="text-xs font-bold bg-[#E8F7EC] text-[#006B35] px-3 py-1.5 rounded-full border border-emerald-200">
             সর্বমোট {orders.length} টি অর্ডার ডাটাবেসে
           </span>
+        </div>
+      </div>
+
+      {/* 1.5 CONFIGURABLE CUSTOMER CANCELLATION TIME WINDOW */}
+      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#E2E8F0] shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+        <div className="flex items-start gap-2.5">
+          <div className="p-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+            <Clock className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="font-bold text-sm text-[#17231B]">
+              অর্ডার বাতিল ও ডিলিট সময়সীমা (Cancellation Time Window)
+            </h2>
+            <p className="text-[11px] text-[#64748B]">
+              কাস্টমার অর্ডার প্লেস/কনফার্ম হওয়ার পর কত ঘণ্টার মধ্যে বাতিল বা স্থায়ীভাবে ডিলিট করতে পারবেন তা নিয়ন্ত্রণ করুন।
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1">
+            {[3, 4, 6, 10, 12, 24].map((hrs) => (
+              <button
+                key={hrs}
+                type="button"
+                onClick={() => setCancellationHoursInput(hrs)}
+                className={`px-2.5 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer ${
+                  Number(cancellationHoursInput) === hrs
+                    ? 'bg-[#006B35] text-white border-[#006B35]'
+                    : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-[#006B35]'
+                }`}
+              >
+                {hrs} ঘণ্টা
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              min="0"
+              max="168"
+              value={cancellationHoursInput}
+              onChange={(e) => setCancellationHoursInput(Math.max(0, Number(e.target.value)))}
+              className="w-20 px-2.5 py-1.5 rounded-xl border border-gray-300 font-mono font-bold text-center focus:border-[#006B35] outline-hidden"
+            />
+            <span className="text-gray-500 font-semibold">ঘণ্টা</span>
+            <button
+              type="button"
+              onClick={handleSaveCancellationHours}
+              className="px-3 py-1.5 bg-[#006B35] hover:bg-[#005229] text-white font-bold rounded-xl flex items-center gap-1 cursor-pointer shadow-2xs"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>সংরক্ষণ</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -348,6 +418,17 @@ export const AdminOrdersPage: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {selectedOrder.status === 'Cancelled' && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                <span className="font-bold">বাতিলের কারণ / নোট: </span>
+                <span>
+                  {selectedOrder.notes ||
+                    selectedOrder.trackingHistory.find((t) => t.stage === 'Cancelled')?.note ||
+                    'কাস্টমার কর্তৃক বাতিল'}
+                </span>
+              </div>
+            )}
 
             {/* Assign Courier Box */}
             <div className="p-4 rounded-2xl bg-[#E8F7EC]/70 border border-emerald-200 space-y-2.5">

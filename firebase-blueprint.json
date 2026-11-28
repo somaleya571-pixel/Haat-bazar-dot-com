@@ -17,6 +17,8 @@
         "description": { "type": "string" },
         "descriptionBn": { "type": "string" },
         "unit": { "type": "string" },
+        "isAvailable": { "type": "boolean" },
+        "isFreeDelivery": { "type": "boolean" },
         "isFlashSale": { "type": "boolean" },
         "isPopular": { "type": "boolean" },
         "isRecommended": { "type": "boolean" },
@@ -42,7 +44,9 @@
         "heroBannerUrl": { "type": "string" },
         "announcementText": { "type": "string" },
         "announcementActive": { "type": "boolean" },
+        "freeDeliveryEnabled": { "type": "boolean" },
         "freeDeliveryThreshold": { "type": "number" },
+        "orderCancellationHours": { "type": "number" },
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "hotline"]

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, ShoppingCart, Star, Calendar, CheckCircle } from 'lucide-react';
+import { Heart, ShoppingCart, Star, Calendar, CheckCircle, Truck } from 'lucide-react';
 import { Product } from '../types';
 import { useShop } from '../context/ShopContext';
 import { calculateEffectivePrice, formatCurrency, isProductExpired, getDaysUntilExpiry } from '../utils/pricing';
@@ -75,10 +75,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       {/* Card Content */}
       <div className="p-3.5 flex-1 flex flex-col justify-between">
         <div>
-          {/* Category Tag */}
-          <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full inline-block mb-1.5">
-            {language === 'bn' ? product.categoryBn : product.category}
-          </span>
+          {/* Category & Free Delivery Tags */}
+          <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
+            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full inline-block">
+              {language === 'bn' ? product.categoryBn : product.category}
+            </span>
+            {product.isFreeDelivery && (
+              <span className="text-[10px] font-bold text-white bg-[#007A3D] px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                <Truck className="w-2.5 h-2.5" />
+                <span>{language === 'bn' ? 'ফ্রি ডেলিভারি' : 'Free Delivery'}</span>
+              </span>
+            )}
+          </div>
 
           {/* Product Name */}
           <h3

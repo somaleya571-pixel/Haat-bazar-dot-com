@@ -278,8 +278,8 @@ export const AdminDashboardHome: React.FC = () => {
         </div>
       </section>
 
-      {/* Responsive Multi-Column Grid: 2 cards side by side on mobile/tablet, 3 side by side on desktop */}
-      <section className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+      {/* Responsive Multi-Column Grid: 1 column on narrow mobile, 2 on small/tablet, 3 on desktop */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         {dashboardCards.map((card) => {
           const Icon = card.icon;
           return (

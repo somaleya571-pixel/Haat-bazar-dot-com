@@ -59,6 +59,7 @@ export interface Product {
   unit: string;
   supplierName?: string;
   isAvailable?: boolean;
+  isFreeDelivery?: boolean;
   isFlashSale?: boolean;
   isPopular?: boolean;
   isNewArrival?: boolean;
@@ -149,6 +150,7 @@ export type OrderStatus =
 export interface Order {
   id: string;
   date: string;
+  createdAt?: string;
   customer: CustomerInfo;
   items: OrderItem[];
   subtotal: number;
@@ -272,7 +274,9 @@ export interface WebsiteSettings {
   heroBannerUrl: string;
   announcementText: string;
   announcementActive: boolean;
+  freeDeliveryEnabled: boolean;
   freeDeliveryThreshold: number;
+  orderCancellationHours: number;
   allowPublicSellerRegistration: boolean;
   footerNotice: string;
   termsContent: string;

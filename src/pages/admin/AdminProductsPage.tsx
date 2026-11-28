@@ -17,6 +17,7 @@ import {
   Layers,
   Building,
   Image as ImageIcon,
+  Truck,
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { Product } from '../../types';
@@ -74,6 +75,7 @@ export const AdminProductsPage: React.FC = () => {
     unit: '১ কেজি প্যাকেট',
     supplierName: 'Haat Bazar Verified Source',
     isAvailable: true,
+    isFreeDelivery: false,
     isPopular: false,
     isFlashSale: false,
     isNewArrival: true,
@@ -353,7 +355,15 @@ export const AdminProductsPage: React.FC = () => {
                         className="w-10 h-10 object-contain rounded-xl bg-gray-50 p-1 border border-gray-100 shrink-0"
                       />
                       <div className="min-w-0">
-                        <p className="font-bold text-gray-900 truncate">{prod.nameBn}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-bold text-gray-900 truncate">{prod.nameBn}</p>
+                          {prod.isFreeDelivery && (
+                            <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-[#006B35] text-[9px] font-bold">
+                              <Truck className="w-2.5 h-2.5" />
+                              ফ্রি ডেলিভারি
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[10px] text-gray-400 truncate">{prod.name}</p>
                       </div>
                     </td>
@@ -791,6 +801,19 @@ export const AdminProductsPage: React.FC = () => {
                   />
                   <span>উপলব্ধ (Available in Stock)</span>
                 </label>
+
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-[#006B35] bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(newProductForm.isFreeDelivery)}
+                    onChange={(e) =>
+                      setNewProductForm({ ...newProductForm, isFreeDelivery: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#006B35]"
+                  />
+                  <Truck className="w-3.5 h-3.5" />
+                  <span>ফ্রি ডেলিভারি (Free Delivery)</span>
+                </label>
               </div>
             </div>
 
@@ -1200,6 +1223,19 @@ export const AdminProductsPage: React.FC = () => {
                     className="w-4 h-4 accent-[#006B35]"
                   />
                   <span>উপলব্ধ (Available in Stock)</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-[#006B35] bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingProduct.isFreeDelivery)}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, isFreeDelivery: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#006B35]"
+                  />
+                  <Truck className="w-3.5 h-3.5" />
+                  <span>ফ্রি ডেলিভারি (Free Delivery)</span>
                 </label>
               </div>
             </div>

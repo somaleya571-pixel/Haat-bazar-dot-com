@@ -46,7 +46,7 @@ import {
   sanitizeBengaliName,
   sanitizeEnglishName,
 } from '../utils/productValidation';
-import { generateOrderId } from '../utils/order';
+import { generateOrderId, getOrderCancellationStatus } from '../utils/order';
 import {
   OwnerActiveSession,
   OWNER_SESSION_STORAGE_KEY,
@@ -108,8 +108,13 @@ interface CartTotalsType {
   couponDiscount: number;
   total: number;
   qualifiesForFreeDelivery: boolean;
+  freeDeliveryEnabled: boolean;
   freeDeliveryThreshold: number;
+  allItemsFreeDelivery: boolean;
+  hasProductFreeDelivery: boolean;
   selectedCourierName: string;
+  shippingZoneLabelBn: string;
+  shippingZoneLabelEn: string;
 }
 
 interface ShopContextType {
@@ -174,7 +179,8 @@ interface ShopContextType {
   updateOrderPaymentStatus: (orderId: string, status: Order['paymentStatus']) => void;
   deleteOrder: (orderId: string) => void;
   deleteCancelledOrders: () => number;
-  cancelCustomerOrder: (orderId: string, reason?: string) => void;
+  cancelCustomerOrder: (orderId: string, reason?: string) => boolean;
+  deleteCustomerOrder: (orderId: string) => boolean;
   getOrderById: (orderId: string) => Order | undefined;
 
   // Customers
@@ -1445,7 +1451,19 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Website Settings
   const [websiteSettings, setWebsiteSettings] = useState<WebsiteSettings>(() => {
-    return safeStorage.getJSON('hb_website_settings', INITIAL_WEBSITE_SETTINGS);
+    const saved = safeStorage.getJSON<Partial<WebsiteSettings>>('hb_website_settings', {});
+    return {
+      ...INITIAL_WEBSITE_SETTINGS,
+      ...(saved || {}),
+      freeDeliveryEnabled:
+        saved?.freeDeliveryEnabled !== undefined
+          ? Boolean(saved.freeDeliveryEnabled)
+          : INITIAL_WEBSITE_SETTINGS.freeDeliveryEnabled,
+      orderCancellationHours:
+        typeof saved?.orderCancellationHours === 'number' && Number.isFinite(saved.orderCancellationHours)
+          ? saved.orderCancellationHours
+          : INITIAL_WEBSITE_SETTINGS.orderCancellationHours,
+    };
   });
 
   useEffect(() => {
@@ -1453,7 +1471,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [websiteSettings]);
 
   const updateWebsiteSettings = (updated: Partial<WebsiteSettings>) => {
-    const merged = { ...websiteSettings, ...updated };
+    const merged: WebsiteSettings = { ...websiteSettings, ...updated };
     setWebsiteSettings(merged);
     safeStorage.setJSON('hb_website_settings', merged);
 
@@ -1464,7 +1482,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       heroBannerUrl: merged.heroBannerUrl,
       announcementText: merged.announcementText,
       announcementActive: merged.announcementActive,
+      freeDeliveryEnabled: merged.freeDeliveryEnabled,
       freeDeliveryThreshold: merged.freeDeliveryThreshold,
+      orderCancellationHours: merged.orderCancellationHours,
       footerNotice: merged.footerNotice,
       termsContent: merged.termsContent,
       privacyContent: merged.privacyContent,
@@ -1473,7 +1493,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       handleFirestoreError(err, OperationType.WRITE, 'settings/general');
     });
 
-    logActivity('Website Settings Updated', 'Website', 'Updated banner, announcement or policy settings');
+    logActivity('Website Settings Updated', 'Website', 'Updated banner, delivery, cancellation limit, or policy settings');
     showToast('ওয়েবসাইট সেটিংস সফলভাবে হালনাগাদ ও সিঙ্ক হয়েছে');
   };
 
@@ -1537,18 +1557,26 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
 
             // Synchronize Website settings
-            if (data.websiteSettings || data.logoUrl || data.heroBannerUrl) {
+            if (
+              data.websiteSettings ||
+              data.logoUrl ||
+              data.heroBannerUrl ||
+              data.freeDeliveryEnabled !== undefined ||
+              data.orderCancellationHours !== undefined
+            ) {
               const incomingSettings: Partial<WebsiteSettings> = {
                 ...(data.websiteSettings || {}),
                 ...(data.logoUrl ? { logoUrl: data.logoUrl } : {}),
                 ...(data.heroBannerUrl ? { heroBannerUrl: data.heroBannerUrl } : {}),
                 ...(data.announcementText ? { announcementText: data.announcementText } : {}),
                 ...(data.announcementActive !== undefined ? { announcementActive: data.announcementActive } : {}),
+                ...(data.freeDeliveryEnabled !== undefined ? { freeDeliveryEnabled: data.freeDeliveryEnabled } : {}),
                 ...(data.freeDeliveryThreshold !== undefined ? { freeDeliveryThreshold: data.freeDeliveryThreshold } : {}),
+                ...(data.orderCancellationHours !== undefined ? { orderCancellationHours: data.orderCancellationHours } : {}),
                 ...(data.footerNotice ? { footerNotice: data.footerNotice } : {}),
               };
               setWebsiteSettings((prev) => {
-                const updated = { ...prev, ...incomingSettings };
+                const updated = { ...INITIAL_WEBSITE_SETTINGS, ...prev, ...incomingSettings };
                 safeStorage.setJSON('hb_website_settings', updated);
                 return updated;
               });
@@ -1580,7 +1608,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
             heroBannerUrl: INITIAL_WEBSITE_SETTINGS.heroBannerUrl,
             announcementText: INITIAL_WEBSITE_SETTINGS.announcementText,
             announcementActive: INITIAL_WEBSITE_SETTINGS.announcementActive,
+            freeDeliveryEnabled: INITIAL_WEBSITE_SETTINGS.freeDeliveryEnabled,
             freeDeliveryThreshold: INITIAL_WEBSITE_SETTINGS.freeDeliveryThreshold,
+            orderCancellationHours: INITIAL_WEBSITE_SETTINGS.orderCancellationHours,
             footerNotice: INITIAL_WEBSITE_SETTINGS.footerNotice,
             termsContent: INITIAL_WEBSITE_SETTINGS.termsContent,
             privacyContent: INITIAL_WEBSITE_SETTINGS.privacyContent,
@@ -2614,7 +2644,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCart([]);
   };
 
-  // Calculate cart totals dynamically with selected courier and coupons
+  // Calculate cart totals dynamically with selected courier, Daraz-style zone, free delivery rules, and coupons
   const calculateTotals = (): CartTotalsType => {
     const subtotal = cart.reduce((acc, item) => {
       const priceCalc = calculateEffectivePrice(
@@ -2631,18 +2661,40 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       couriers.find((c) => c.isActive) ||
       couriers[0];
 
-    const freeThreshold = websiteSettings.freeDeliveryThreshold || 1000;
+    const freeDeliveryEnabled = websiteSettings.freeDeliveryEnabled !== false;
+    const freeThreshold = Number(websiteSettings.freeDeliveryThreshold ?? 1000);
+    const allItemsFreeDelivery =
+      cart.length > 0 && cart.every((item) => Boolean(item.product.isFreeDelivery));
+    const hasProductFreeDelivery = cart.some((item) => Boolean(item.product.isFreeDelivery));
+    const chargeableWeightKg = Math.max(
+      0.5,
+      cart.reduce(
+        (sum, item) => sum + (item.product.isFreeDelivery ? 0 : item.quantity * 0.5),
+        0
+      ) + 0.5
+    );
 
     let deliveryCharge = 0;
+    let isFreeResult = false;
+    let shippingZoneLabelBn = 'ঢাকা মেট্রো জোন';
+    let shippingZoneLabelEn = 'Dhaka Metro';
+
     if (cart.length > 0 && activeCourier) {
       const deliveryRes = calculateCourierDeliveryCharge({
         courier: activeCourier,
         district: customer.district || 'Dhaka',
-        weightKg: Math.max(1, cart.length * 0.8),
+        upazila: customer.upazila || '',
+        thana: customer.thana || '',
+        weightKg: chargeableWeightKg,
         subtotal,
         freeDeliveryThreshold: freeThreshold,
+        freeDeliveryEnabled,
+        allItemsFreeDelivery,
       });
       deliveryCharge = deliveryRes.charge;
+      isFreeResult = deliveryRes.isFree;
+      shippingZoneLabelBn = deliveryRes.zoneLabelBn;
+      shippingZoneLabelEn = deliveryRes.zoneLabelEn;
     }
 
     // Coupon discount calculation
@@ -2665,9 +2717,17 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       deliveryCharge,
       couponDiscount,
       total,
-      qualifiesForFreeDelivery: subtotal >= freeThreshold && subtotal > 0,
+      qualifiesForFreeDelivery:
+        allItemsFreeDelivery ||
+        isFreeResult ||
+        (freeDeliveryEnabled && freeThreshold > 0 && subtotal >= freeThreshold && subtotal > 0),
+      freeDeliveryEnabled,
       freeDeliveryThreshold: freeThreshold,
+      allItemsFreeDelivery,
+      hasProductFreeDelivery,
       selectedCourierName: activeCourier?.nameBn || activeCourier?.name || 'স্ট্যান্ডার্ড কুরিয়ার',
+      shippingZoneLabelBn,
+      shippingZoneLabelEn,
     };
   };
 
@@ -2780,6 +2840,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Orders
   const placeOrder = (orderData: Omit<Order, 'id' | 'date' | 'status' | 'trackingHistory'>): Order => {
     const newOrderId = generateOrderId();
+    const nowIso = new Date().toISOString();
     const nowStr = new Date().toLocaleString('en-US', {
       year: 'numeric',
       month: 'short',
@@ -2794,6 +2855,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...orderData,
       id: newOrderId,
       date: nowStr,
+      createdAt: nowIso,
       status: 'Pending',
       assignedCourierId: activeCourier?.id || 'redx',
       assignedCourierName: activeCourier?.nameBn || 'রেডএক্স ডেলিভারি',
@@ -3078,11 +3140,61 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return count;
   };
 
-  const cancelCustomerOrder = (orderId: string, reason?: string) => {
+  const cancelCustomerOrder = (orderId: string, reason?: string): boolean => {
+    const targetOrder = ordersRef.current.find((o) => o.id === orderId);
+    if (!targetOrder) return false;
+
+    const cancellationStatus = getOrderCancellationStatus(
+      targetOrder,
+      websiteSettings.orderCancellationHours ?? 12
+    );
+
+    if (!cancellationStatus.canCancel) {
+      showToast(
+        language === 'bn'
+          ? cancellationStatus.isTerminalStatus
+            ? 'ডেলিভার্ড বা সম্পন্ন অর্ডার বাতিল করা যাবে না'
+            : `অর্ডার বাতিল করার নির্ধারিত সময়সীমা (${cancellationStatus.limitHours} ঘণ্টা) শেষ হয়ে গেছে`
+          : cancellationStatus.isTerminalStatus
+            ? 'Completed order cannot be cancelled'
+            : `Order cancellation window (${cancellationStatus.limitHours} hours) has expired`
+      );
+      return false;
+    }
+
     const cancelReasonNote = reason ? `গ্রাহক কর্তৃক বাতিল: ${reason}` : 'গ্রাহক কর্তৃক অর্ডার বাতিল করা হয়েছে';
     updateOrderStatus(orderId, 'Cancelled', cancelReasonNote);
-    logActivity('Customer Order Cancelled', 'Orders', `Customer cancelled pending order ${orderId}. Reason: ${reason || 'N/A'}`, orderId);
+    logActivity('Customer Order Cancelled', 'Orders', `Customer cancelled order ${orderId} (${targetOrder.status}). Reason: ${reason || 'N/A'}`, orderId);
     showToast(language === 'bn' ? 'অর্ডারটি সফলভাবে বাতিল করা হয়েছে' : 'Order cancelled successfully');
+    return true;
+  };
+
+  const deleteCustomerOrder = (orderId: string): boolean => {
+    const targetOrder = ordersRef.current.find((o) => o.id === orderId);
+    if (!targetOrder) return false;
+
+    const cancellationStatus = getOrderCancellationStatus(
+      targetOrder,
+      websiteSettings.orderCancellationHours ?? 12
+    );
+
+    if (!cancellationStatus.canDelete) {
+      showToast(
+        language === 'bn'
+          ? cancellationStatus.isTerminalStatus
+            ? 'ডেলিভার্ড বা সম্পন্ন অর্ডার ডিলিট করা যাবে না'
+            : `অর্ডার ডিলিট করার নির্ধারিত সময়সীমা (${cancellationStatus.limitHours} ঘণ্টা) শেষ হয়ে গেছে`
+          : cancellationStatus.isTerminalStatus
+            ? 'Completed order cannot be deleted'
+            : `Order deletion window (${cancellationStatus.limitHours} hours) has expired`
+      );
+      return false;
+    }
+
+    deleteOrder(orderId);
+    logActivity('Customer Order Deleted', 'Orders', `Customer deleted order ${orderId} within ${cancellationStatus.limitHours}h window`, orderId);
+    showToast(language === 'bn' ? 'অর্ডারটি স্থায়ীভাবে ডিলিট করা হয়েছে' : 'Order deleted permanently');
+    return true;
   };
 
   const getOrderById = (orderId: string) => {
@@ -3226,6 +3338,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteOrder,
         deleteCancelledOrders,
         cancelCustomerOrder,
+        deleteCustomerOrder,
         getOrderById,
         customer,
         updateCustomerProfile,

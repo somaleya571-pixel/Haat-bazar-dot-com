@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Truck,
@@ -8,18 +8,48 @@ import {
   MapPin,
   Package,
   Search,
-  ExternalLink,
   Home,
+  XCircle,
+  Trash2,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
-import { ORDER_TRACKING_STAGES, ORDER_TRACKING_STAGES_BN } from '../utils/order';
+import {
+  ORDER_TRACKING_STAGES,
+  ORDER_TRACKING_STAGES_BN,
+  getOrderCancellationStatus,
+} from '../utils/order';
 import { formatCurrency } from '../utils/pricing';
 
 export const OrderTrackingPage: React.FC = () => {
-  const { orders, pageParams, navigateTo, language, officialContact } = useShop();
+  const {
+    orders,
+    pageParams,
+    navigateTo,
+    language,
+    officialContact,
+    websiteSettings,
+    cancelCustomerOrder,
+    deleteCustomerOrder,
+  } = useShop();
 
   const [searchId, setSearchId] = useState<string>(pageParams.orderId || orders[0]?.id || '');
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState('ভুল পণ্য অর্ডার করেছিলাম');
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const activeOrder = orders.find((o) => o.id === searchId) || orders[0];
+  const cancellationHours = websiteSettings.orderCancellationHours ?? 12;
+  const cancelStatus = activeOrder
+    ? getOrderCancellationStatus(activeOrder, cancellationHours, now)
+    : null;
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,6 +161,46 @@ export const OrderTrackingPage: React.FC = () => {
               </div>
             </div>
 
+            {cancelStatus && !cancelStatus.isTerminalStatus && (
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-gray-50 border border-gray-200 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-gray-700">
+                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    {language === 'bn'
+                      ? cancelStatus.isExpired
+                        ? 'অর্ডার বাতিল ও ডিলিট করার সময়সীমা শেষ হয়েছে।'
+                        : `বাতিল/ডিলিট করার সময় বাকি: ${cancelStatus.remainingLabelBn}`
+                      : cancelStatus.isExpired
+                        ? 'Order cancellation & deletion window has expired.'
+                        : `Time left to cancel/delete: ${cancelStatus.remainingLabelEn}`}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {cancelStatus.canCancel && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCancelModal(true)}
+                      className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>{language === 'bn' ? 'অর্ডার বাতিল' : 'Cancel'}</span>
+                    </button>
+                  )}
+                  {cancelStatus.canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDeleteModal(true)}
+                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{language === 'bn' ? 'অর্ডার ডিলিট' : 'Delete'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* 6-Stage Visual Timeline (Exactly matches requested sequence) */}
             <div className="pt-2">
               <h3 className="font-bold text-xs text-gray-500 uppercase tracking-wider mb-6">
@@ -216,6 +286,101 @@ export const OrderTrackingPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showCancelModal && activeOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div className="flex items-center gap-2 text-rose-600">
+                <AlertTriangle className="w-5 h-5" />
+                <h3 className="font-bold text-base text-gray-900">অর্ডার বাতিল নিশ্চিতকরণ</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(false)}
+                className="p-1 rounded-full text-gray-400 hover:bg-gray-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-gray-600">
+              অর্ডার <strong className="font-mono text-[#007A3D]">{activeOrder.id}</strong> বাতিল করতে চান?
+            </p>
+            <select
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              className="w-full p-2.5 rounded-xl border border-gray-300 bg-white"
+            >
+              <option value="ভুল পণ্য অর্ডার করেছিলাম">ভুল পণ্য অর্ডার করেছিলাম</option>
+              <option value="ডেলিভারি ঠিকানা পরিবর্তন করতে হবে">ডেলিভারি ঠিকানা পরিবর্তন করতে হবে</option>
+              <option value="পেমেন্ট পদ্ধতিতে পরিবর্তন চাই">পেমেন্ট পদ্ধতিতে পরিবর্তন চাই</option>
+              <option value="অন্যান্য কারণ">অন্যান্য কারণ</option>
+            </select>
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(false)}
+                className="w-1/2 py-2.5 rounded-xl border border-gray-300 font-bold text-gray-700 cursor-pointer"
+              >
+                ফিরে যান
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  cancelCustomerOrder(activeOrder.id, cancelReason);
+                  setShowCancelModal(false);
+                }}
+                className="w-1/2 py-2.5 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
+              >
+                বাতিল নিশ্চিত করুন
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeleteModal && activeOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div className="flex items-center gap-2 text-rose-600">
+                <Trash2 className="w-5 h-5" />
+                <h3 className="font-bold text-base text-gray-900">অর্ডার স্থায়ীভাবে ডিলিট করুন</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="p-1 rounded-full text-gray-400 hover:bg-gray-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-gray-600">
+              অর্ডার <strong className="font-mono text-[#007A3D]">{activeOrder.id}</strong> স্থায়ীভাবে ডিলিট করতে চান?
+            </p>
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="w-1/2 py-2.5 rounded-xl border border-gray-300 font-bold text-gray-700 cursor-pointer"
+              >
+                ফিরে যান
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const deleted = deleteCustomerOrder(activeOrder.id);
+                  setShowDeleteModal(false);
+                  if (deleted) navigateTo('my-orders');
+                }}
+                className="w-1/2 py-2.5 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
+              >
+                হ্যাঁ, ডিলিট করুন
+              </button>
             </div>
           </div>
         </div>

@@ -1,5 +1,5 @@
 # Cloudflare & CDN Universal Cache-Control Rules for Haat Bazar
-# Prevents stale Facebook, Messenger, WhatsApp, and browser cache while accelerating immutable assets
+# Prevents stale Facebook, Messenger, and browser cache while accelerating immutable assets
 
 # Default for HTML documents and root pages: always revalidate, never serve stale bundles
 /*

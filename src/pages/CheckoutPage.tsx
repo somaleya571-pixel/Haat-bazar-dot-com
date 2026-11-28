@@ -20,7 +20,6 @@ import {
   getUpazilas,
   getThanas,
   validateDeliveryAddress,
-  isInsideDhaka,
 } from '../utils/location';
 import { validateBangladeshPhoneNumber } from '../utils/phoneValidation';
 import { formatCurrency, calculateEffectivePrice, calculateCourierDeliveryCharge } from '../utils/pricing';
@@ -118,16 +117,23 @@ export const CheckoutPage: React.FC = () => {
     setThana(newThanas[0] || '');
   };
 
-  // Compute total weight
-  const totalCartWeightKg = cart.reduce((sum, item) => sum + (item.quantity * 0.5), 0.5);
+  // Compute total weight and per-product free delivery status
+  const totalCartWeightKg = cart.length > 0 ? cart.reduce((sum, item) => sum + item.quantity * 0.5, 0.5) : 0;
+  const allItemsFreeDelivery =
+    cart.length > 0 && cart.every((item) => Boolean(item.product.isFreeDelivery));
+  const globalFreeDeliveryEnabled = websiteSettings.freeDeliveryEnabled !== false;
 
-  // Dynamic courier delivery charge
+  // Daraz-Style Dynamic Courier & Zone Delivery Charge
   const courierCalculation = calculateCourierDeliveryCharge({
     courier: selectedCourier,
-    district,
+    district: isManualAddress ? 'অন্যান্য' : district,
+    upazila: isManualAddress ? '' : upazila,
+    thana: isManualAddress ? '' : thana,
     weightKg: totalCartWeightKg,
     subtotal: cartTotals.subtotal,
     freeDeliveryThreshold: websiteSettings.freeDeliveryThreshold,
+    freeDeliveryEnabled: globalFreeDeliveryEnabled,
+    allItemsFreeDelivery,
   });
 
   const calculatedFreight = courierCalculation.charge;
@@ -528,15 +534,15 @@ export const CheckoutPage: React.FC = () => {
 
           {/* Section 3: Courier Service Selection */}
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
               <h2 className="font-bold text-sm text-gray-900 flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-[#006B35] text-white text-xs flex items-center justify-center font-mono">
                   3
                 </span>
                 <span>{language === 'bn' ? 'কুরিয়ার ডেলিভারি সার্ভিস নির্বাচন' : 'Select Courier Service'}</span>
               </h2>
-              <span className="text-[11px] text-[#006B35] font-semibold">
-                {isInsideDhaka(district) ? 'ঢাকার ভেতর' : 'ঢাকার বাইরে'}
+              <span className="text-[11px] text-[#006B35] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 font-semibold">
+                {language === 'bn' ? courierCalculation.zoneLabelBn : courierCalculation.zoneLabelEn}
               </span>
             </div>
 
@@ -544,31 +550,42 @@ export const CheckoutPage: React.FC = () => {
               {activeCouriers.map((cr) => {
                 const res = calculateCourierDeliveryCharge({
                   courier: cr,
-                  district,
+                  district: isManualAddress ? 'অন্যান্য' : district,
+                  upazila: isManualAddress ? '' : upazila,
+                  thana: isManualAddress ? '' : thana,
                   weightKg: totalCartWeightKg,
                   subtotal: cartTotals.subtotal,
                   freeDeliveryThreshold: websiteSettings.freeDeliveryThreshold,
+                  freeDeliveryEnabled: globalFreeDeliveryEnabled,
+                  allItemsFreeDelivery,
                 });
                 const isSelected = cr.id === selectedCourierId;
-                const estimatedDays = isInsideDhaka(district) ? cr.estimatedDaysInside : cr.estimatedDaysOutside;
 
                 return (
                   <div
                     key={cr.id}
-                    onClick={() => setSelectedCourierId(cr.id)}
-                    className={`p-3 rounded-2xl border-2 cursor-pointer transition-all ${
-                      isSelected
-                        ? 'border-[#006B35] bg-[#E8F7EC]/50 shadow-xs'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    onClick={() => res.isAvailable && setSelectedCourierId(cr.id)}
+                    className={`p-3 rounded-2xl border-2 transition-all ${
+                      !res.isAvailable
+                        ? 'border-slate-200 bg-slate-50 opacity-50 cursor-not-allowed'
+                        : isSelected
+                          ? 'border-[#006B35] bg-[#E8F7EC]/50 shadow-xs cursor-pointer'
+                          : 'border-slate-200 hover:border-slate-300 bg-white cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <h4 className="font-bold text-xs text-[#17231B]">{cr.name}</h4>
                       <Truck className={`w-4 h-4 ${isSelected ? 'text-[#006B35]' : 'text-slate-400'}`} />
                     </div>
-                    <p className="text-[10px] text-slate-500 mt-0.5">{estimatedDays}</p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">{res.estimatedDays}</p>
                     <div className="mt-2 text-xs font-bold text-[#006B35]">
-                      {res.isFree ? 'ফ্রি ডেলিভারি' : `৳${res.charge}`}
+                      {!res.isAvailable
+                        ? 'সার্ভিস প্রযোজ্য নয়'
+                        : res.isFree
+                          ? res.isFreeByProduct
+                            ? 'ফ্রি ডেলিভারি (পণ্য অফার)'
+                            : 'ফ্রি ডেলিভারি (শর্ত পূরণ)'
+                          : `৳${res.charge}`}
                     </div>
                   </div>
                 );
@@ -741,9 +758,16 @@ export const CheckoutPage: React.FC = () => {
                         className="w-10 h-10 object-contain rounded-lg bg-gray-50 p-1 shrink-0"
                       />
                       <div className="truncate">
-                        <p className="font-semibold text-gray-900 truncate">
-                          {language === 'bn' ? item.product.nameBn : item.product.name}
-                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-semibold text-gray-900 truncate">
+                            {language === 'bn' ? item.product.nameBn : item.product.name}
+                          </p>
+                          {item.product.isFreeDelivery && (
+                            <span className="shrink-0 text-[9px] font-bold bg-emerald-100 text-[#006B35] px-1.5 py-0.5 rounded">
+                              ফ্রি ডেলিভারি
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-1.5 text-[10px] font-mono">
                           <span className="text-gray-500">
                             {item.quantity} x {formatCurrency(priceCalc.effectivePrice, language)}
@@ -807,10 +831,23 @@ export const CheckoutPage: React.FC = () => {
               )}
             </div>
 
+            {/* Dynamic Shipping Zone Pill */}
+            <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-[11px] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[#006B35] font-bold min-w-0">
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {isManualAddress ? 'কাস্টম ঠিকানা' : `${district || 'ঢাকা'}${upazila ? `, ${upazila}` : ''}`}
+                </span>
+              </div>
+              <span className="text-[10px] font-bold text-emerald-800 bg-white px-2 py-0.5 rounded-md border border-emerald-200 shrink-0">
+                {language === 'bn' ? courierCalculation.zoneLabelBn : courierCalculation.zoneLabelEn}
+              </span>
+            </div>
+
             {/* Calculations */}
             <div className="space-y-2 text-xs border-t border-gray-100 pt-3">
               <div className="flex justify-between text-gray-600">
-                <span>উপমোট (Subtotal):</span>
+                <span>{language === 'bn' ? 'উপমোট (Subtotal):' : 'Subtotal:'}</span>
                 <span className="font-bold text-gray-900">
                   {formatCurrency(cartTotals.subtotal, language)}
                 </span>
@@ -818,15 +855,28 @@ export const CheckoutPage: React.FC = () => {
 
               {cartTotals.couponDiscount > 0 && (
                 <div className="flex justify-between text-emerald-600 font-semibold">
-                  <span>কুপন ছাড় (Discount):</span>
+                  <span>{language === 'bn' ? 'কুপন ছাড় (Discount):' : 'Coupon Discount:'}</span>
                   <span>- {formatCurrency(cartTotals.couponDiscount, language)}</span>
                 </div>
               )}
 
-              <div className="flex justify-between text-gray-600">
-                <span>কুরিয়ার ডেলিভারি ({selectedCourier.name}):</span>
+              <div className="flex justify-between text-gray-600 items-start">
+                <div className="flex flex-col">
+                  <span>
+                    {language === 'bn'
+                      ? `ডেলিভারি চার্জ (${selectedCourier.name}):`
+                      : `Delivery Charge (${selectedCourier.name}):`}
+                  </span>
+                  <span className="text-[10px] text-gray-400">
+                    {courierCalculation.isFree
+                      ? courierCalculation.isFreeByProduct
+                        ? 'সব পণ্যে ফ্রি ডেলিভারি সুবিধা প্রযোজ্য'
+                        : `৳${websiteSettings.freeDeliveryThreshold}+ অর্ডারে ফ্রি ডেলিভারি`
+                      : `${language === 'bn' ? courierCalculation.zoneLabelBn : courierCalculation.zoneLabelEn} (${courierCalculation.estimatedDays})`}
+                  </span>
+                </div>
                 <span
-                  className={`font-bold ${
+                  className={`font-bold shrink-0 ${
                     calculatedFreight === 0 ? 'text-emerald-600' : 'text-gray-900'
                   }`}
                 >
@@ -837,7 +887,9 @@ export const CheckoutPage: React.FC = () => {
               </div>
 
               <div className="pt-2 border-t border-gray-200 flex justify-between items-baseline">
-                <span className="font-black text-sm text-gray-900">সর্বমোট প্রদেয়:</span>
+                <span className="font-black text-sm text-gray-900">
+                  {language === 'bn' ? 'সর্বমোট (Final Total):' : 'Final Total:'}
+                </span>
                 <span className="text-xl font-black text-[#006B35]">
                   {formatCurrency(finalOrderTotal, language)}
                 </span>
@@ -966,12 +1018,30 @@ export const CheckoutPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Total */}
-            <div className="p-3 bg-[#006B35]/10 rounded-2xl flex items-center justify-between text-xs">
-              <span className="font-bold text-gray-900">সর্বমোট প্রদেয় মূল্য:</span>
-              <span className="text-base font-black text-[#006B35]">
-                {formatCurrency(finalOrderTotal, language)}
-              </span>
+            {/* Subtotal, Delivery Charge & Final Total Breakdown */}
+            <div className="p-3.5 bg-[#006B35]/10 rounded-2xl space-y-1.5 text-xs">
+              <div className="flex items-center justify-between text-gray-700">
+                <span>উপমোট (Subtotal):</span>
+                <span className="font-bold">{formatCurrency(cartTotals.subtotal, language)}</span>
+              </div>
+              {cartTotals.couponDiscount > 0 && (
+                <div className="flex items-center justify-between text-emerald-700 font-semibold">
+                  <span>কুপন ছাড় (Discount):</span>
+                  <span>- {formatCurrency(cartTotals.couponDiscount, language)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-gray-700">
+                <span>ডেলিভারি চার্জ ({courierCalculation.zoneLabelBn}):</span>
+                <span className={`font-bold ${calculatedFreight === 0 ? 'text-emerald-700' : 'text-gray-900'}`}>
+                  {calculatedFreight === 0 ? 'ফ্রি (FREE)' : formatCurrency(calculatedFreight, language)}
+                </span>
+              </div>
+              <div className="pt-1.5 border-t border-[#006B35]/20 flex items-center justify-between">
+                <span className="font-bold text-gray-900">সর্বমোট প্রদেয় মূল্য (Final Total):</span>
+                <span className="text-base font-black text-[#006B35]">
+                  {formatCurrency(finalOrderTotal, language)}
+                </span>
+              </div>
             </div>
 
             {/* Actions */}

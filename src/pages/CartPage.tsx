@@ -26,7 +26,10 @@ export const CartPage: React.FC = () => {
   } = useShop();
 
   const isFreeDelivery = cartTotals.qualifiesForFreeDelivery;
-  const remainingForFree = Math.max(0, cartTotals.freeDeliveryThreshold - cartTotals.subtotal);
+  const threshold = Math.max(0, cartTotals.freeDeliveryThreshold || 0);
+  const remainingForFree = Math.max(0, threshold - cartTotals.subtotal);
+  const freeProgressPct =
+    threshold > 0 ? Math.min(100, Math.round((cartTotals.subtotal / threshold) * 100)) : 100;
 
   return (
     <div className="space-y-6 pb-20">
@@ -86,29 +89,49 @@ export const CartPage: React.FC = () => {
           {/* Cart Items List */}
           <div className="lg:col-span-2 space-y-3">
             {/* Free Delivery Bar */}
-            <div className="bg-emerald-50 rounded-2xl p-3.5 border border-emerald-200 text-xs">
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center gap-2 text-emerald-800 font-bold">
-                  <Truck className="w-4 h-4 text-emerald-600" />
-                  <span>
-                    {isFreeDelivery
-                      ? 'অভিনন্দন! আপনি পাচ্ছেন ফ্রি হোম ডেলিভারি!'
-                      : `আর মাত্র ৳${remainingForFree} টাকার পণ্য যোগ করলেই ফ্রি ডেলিভারি!`}
-                  </span>
-                </div>
-                <span className="font-mono text-emerald-700 font-bold">
-                  {Math.min(100, Math.round((cartTotals.subtotal / cartTotals.freeDeliveryThreshold) * 100))}%
+            {cartTotals.allItemsFreeDelivery ? (
+              <div className="bg-emerald-50 rounded-2xl p-3.5 border border-emerald-200 text-xs flex items-center gap-2 text-emerald-800 font-bold">
+                <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  {language === 'bn'
+                    ? 'অভিনন্দন! আপনার কার্টের সকল পণ্যে স্বতন্ত্র ফ্রি ডেলিভারি সুবিধা সক্রিয় রয়েছে!'
+                    : 'All items in your cart include Free Delivery!'}
                 </span>
               </div>
-              <div className="w-full bg-emerald-200/60 rounded-full h-2 overflow-hidden">
-                <div
-                  className="bg-[#007A3D] h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${Math.min(100, (cartTotals.subtotal / cartTotals.freeDeliveryThreshold) * 100)}%`,
-                  }}
-                />
+            ) : cartTotals.freeDeliveryEnabled && threshold > 0 ? (
+              <div className="bg-emerald-50 rounded-2xl p-3.5 border border-emerald-200 text-xs">
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center gap-2 text-emerald-800 font-bold">
+                    <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      {isFreeDelivery
+                        ? 'অভিনন্দন! আপনি পাচ্ছেন ফ্রি হোম ডেলিভারি!'
+                        : `আর মাত্র ৳${remainingForFree} টাকার পণ্য যোগ করলেই ফ্রি ডেলিভারি!`}
+                    </span>
+                  </div>
+                  <span className="font-mono text-emerald-700 font-bold">
+                    {freeProgressPct}%
+                  </span>
+                </div>
+                <div className="w-full bg-emerald-200/60 rounded-full h-2 overflow-hidden">
+                  <div
+                    className="bg-[#007A3D] h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${freeProgressPct}%`,
+                    }}
+                  />
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 text-xs flex items-center gap-2 text-slate-600">
+                <Truck className="w-4 h-4 text-slate-500 shrink-0" />
+                <span>
+                  {language === 'bn'
+                    ? 'জেলা ও উপজেলা অনুযায়ী ডেলিভারি চার্জ প্রযোজ্য (ফ্রি ডেলিভারি ট্যাগযুক্ত পণ্যে চার্জ ফ্রি)।'
+                    : 'Zone-based delivery applies by District & Upazila (items marked Free Delivery ship free).'}
+                </span>
+              </div>
+            )}
 
             {/* Items */}
             <div className="divide-y divide-gray-100 bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
@@ -139,14 +162,22 @@ export const CartPage: React.FC = () => {
 
                     {/* Meta */}
                     <div className="flex-1 min-w-0">
-                      <h3
-                        onClick={() =>
-                          navigateTo('product-details', { productId: item.productId })
-                        }
-                        className="font-bold text-sm text-gray-900 truncate hover:text-[#007A3D] cursor-pointer"
-                      >
-                        {language === 'bn' ? item.product.nameBn : item.product.name}
-                      </h3>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3
+                          onClick={() =>
+                            navigateTo('product-details', { productId: item.productId })
+                          }
+                          className="font-bold text-sm text-gray-900 truncate hover:text-[#007A3D] cursor-pointer"
+                        >
+                          {language === 'bn' ? item.product.nameBn : item.product.name}
+                        </h3>
+                        {item.product.isFreeDelivery && (
+                          <span className="text-[10px] font-bold bg-emerald-100 text-[#007A3D] px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                            <Truck className="w-2.5 h-2.5" />
+                            {language === 'bn' ? 'ফ্রি ডেলিভারি' : 'Free Delivery'}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-gray-400 mt-0.5">{item.product.unit}</p>
 
                       <div className="flex items-baseline gap-2 mt-1">
@@ -218,11 +249,22 @@ export const CartPage: React.FC = () => {
                   </span>
                 </div>
 
+                {cartTotals.couponDiscount > 0 && (
+                  <div className="flex justify-between text-emerald-600 font-semibold">
+                    <span>কুপন ছাড় (Discount):</span>
+                    <span>- {formatCurrency(cartTotals.couponDiscount, language)}</span>
+                  </div>
+                )}
+
                 <div className="flex justify-between text-gray-600">
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-col">
                     <span>ডেলিভারি চার্জ:</span>
                     <span className="text-[10px] text-gray-400">
-                      ({customer.district || 'ঢাকা'})
+                      {customer.district || 'ঢাকা'}
+                      {customer.upazila ? `, ${customer.upazila}` : ''} •{' '}
+                      {language === 'bn'
+                        ? cartTotals.shippingZoneLabelBn
+                        : cartTotals.shippingZoneLabelEn}
                     </span>
                   </div>
                   <span

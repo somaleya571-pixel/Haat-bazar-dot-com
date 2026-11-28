@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   calculateEffectivePrice,
   calculateCartTotals,
+  calculateCourierDeliveryCharge,
+  classifyShippingZone,
   isProductExpired,
   getDaysUntilExpiry,
   formatCurrency,
@@ -18,6 +20,7 @@ import {
   getTrackingStageIndex,
   isReturnEligible,
   generateOrderId,
+  getOrderCancellationStatus,
 } from './order.js';
 import {
   sanitizeBengaliName,
@@ -697,4 +700,148 @@ test('reconcileCustomersWithServer removes non-starter deleted customers without
     'Cancelled'
   );
 });
+
+test('Daraz-style shipping zones classify District + Upazila + Thana and respect global & per-product free delivery rules', () => {
+  const sampleCourier = {
+    insideDhakaRate: 60,
+    outsideDhakaRate: 120,
+    baseWeightKg: 1,
+    additionalPerKg: 20,
+    estimatedDaysInside: '১২-২৪ ঘণ্টা',
+    estimatedDaysOutside: '৪৮-৭২ ঘণ্টা',
+    isActive: true,
+  };
+
+  assert.equal(classifyShippingZone('Dhaka', 'Dhanmondi', 'Dhanmondi').zone, 'dhaka_metro');
+  assert.equal(classifyShippingZone('Dhaka', 'Savar', 'Savar').zone, 'dhaka_suburban');
+  assert.equal(classifyShippingZone('Gazipur', 'Sadar', 'Joydebpur').zone, 'metro_adjacent');
+  assert.equal(classifyShippingZone('Bandarban', 'Thanchi', 'Thanchi').zone, 'upazila_remote');
+
+  // Dhaka Metro vs Suburban vs Adjacent vs Remote
+  const metroFee = calculateCourierDeliveryCharge({
+    courier: sampleCourier,
+    district: 'Dhaka',
+    upazila: 'Mirpur',
+    subtotal: 500,
+    freeDeliveryThreshold: 1000,
+    freeDeliveryEnabled: true,
+  });
+  assert.equal(metroFee.charge, 60);
+  assert.equal(metroFee.isFree, false);
+
+  const suburbanFee = calculateCourierDeliveryCharge({
+    courier: sampleCourier,
+    district: 'Dhaka',
+    upazila: 'Savar',
+    subtotal: 500,
+    freeDeliveryThreshold: 1000,
+    freeDeliveryEnabled: true,
+  });
+  assert.equal(suburbanFee.charge, 80);
+
+  const remoteFee = calculateCourierDeliveryCharge({
+    courier: sampleCourier,
+    district: 'Bandarban',
+    upazila: 'Thanchi',
+    subtotal: 500,
+    freeDeliveryThreshold: 1000,
+    freeDeliveryEnabled: true,
+  });
+  assert.equal(remoteFee.charge, 150);
+
+  // Global free delivery disabled: threshold does NOT waive fee, but allItemsFreeDelivery DOES
+  const disabledGlobal = calculateCourierDeliveryCharge({
+    courier: sampleCourier,
+    district: 'Dhaka',
+    upazila: 'Mirpur',
+    subtotal: 2500,
+    freeDeliveryThreshold: 1000,
+    freeDeliveryEnabled: false,
+    allItemsFreeDelivery: false,
+  });
+  assert.equal(disabledGlobal.charge, 60);
+  assert.equal(disabledGlobal.isFree, false);
+
+  const freeByProduct = calculateCourierDeliveryCharge({
+    courier: sampleCourier,
+    district: 'Bandarban',
+    upazila: 'Thanchi',
+    subtotal: 200,
+    freeDeliveryThreshold: 1000,
+    freeDeliveryEnabled: false,
+    allItemsFreeDelivery: true,
+  });
+  assert.equal(freeByProduct.charge, 0);
+  assert.equal(freeByProduct.isFree, true);
+  assert.equal(freeByProduct.isFreeByProduct, true);
+
+  // calculateCartTotals honors global toggle & per-product flag
+  const cartDisabled = calculateCartTotals([{ price: 1500, quantity: 1 }], 'inside_dhaka', 1000, {
+    freeDeliveryEnabled: false,
+    district: 'Dhaka',
+    upazila: 'Savar',
+  });
+  assert.equal(cartDisabled.deliveryCharge, 80);
+  assert.equal(cartDisabled.qualifiesForFreeDelivery, false);
+
+  const cartFreeItem = calculateCartTotals(
+    [{ price: 300, quantity: 1, isFreeDelivery: true }],
+    'outside_dhaka',
+    1000,
+    { freeDeliveryEnabled: false, district: 'Sylhet', upazila: 'Sadar' }
+  );
+  assert.equal(cartFreeItem.deliveryCharge, 0);
+  assert.equal(cartFreeItem.qualifiesForFreeDelivery, true);
+});
+
+test('getOrderCancellationStatus permits cancel/delete even on confirmed orders within configurable window and blocks after expiry or delivery', () => {
+  const placedAt = new Date('2026-11-28T06:00:00.000Z');
+  const twoHoursLater = new Date('2026-11-28T08:00:00.000Z');
+  const fiveHoursLater = new Date('2026-11-28T11:00:00.000Z');
+  const thirteenHoursLater = new Date('2026-11-28T19:00:00.000Z');
+
+  const confirmedOrder = {
+    status: 'Confirmed',
+    createdAt: placedAt.toISOString(),
+    date: '2026-11-28 06:00',
+  };
+
+  // Within default 12h window even when Confirmed
+  const within12h = getOrderCancellationStatus(confirmedOrder, 12, twoHoursLater);
+  assert.equal(within12h.canCancel, true);
+  assert.equal(within12h.canDelete, true);
+  assert.equal(within12h.isExpired, false);
+
+  // Configurable 3h window expires at 5h
+  const expired3h = getOrderCancellationStatus(confirmedOrder, 3, fiveHoursLater);
+  assert.equal(expired3h.canCancel, false);
+  assert.equal(expired3h.canDelete, false);
+  assert.equal(expired3h.isExpired, true);
+
+  // Default 12h expires at 13h
+  const expired12h = getOrderCancellationStatus(confirmedOrder, 12, thirteenHoursLater);
+  assert.equal(expired12h.canCancel, false);
+  assert.equal(expired12h.canDelete, false);
+  assert.equal(expired12h.isExpired, true);
+
+  // Cancelled order inside window: canDelete=true, canCancel=false
+  const cancelledInside = getOrderCancellationStatus(
+    { ...confirmedOrder, status: 'Cancelled' },
+    12,
+    twoHoursLater
+  );
+  assert.equal(cancelledInside.canCancel, false);
+  assert.equal(cancelledInside.canDelete, true);
+
+  // Delivered order is terminal: never cancellable or deletable
+  const deliveredOrder = getOrderCancellationStatus(
+    { ...confirmedOrder, status: 'Delivered' },
+    12,
+    twoHoursLater
+  );
+  assert.equal(deliveredOrder.isTerminalStatus, true);
+  assert.equal(deliveredOrder.canCancel, false);
+  assert.equal(deliveredOrder.canDelete, false);
+});
+
 
