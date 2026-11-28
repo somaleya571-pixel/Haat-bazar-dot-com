@@ -88,7 +88,6 @@ export interface OfficialContactInfo {
   phone: string;
   email: string;
   gmail: string;
-  whatsapp: string;
   supportHours: string;
   officeAddress: string;
   tradeLicense: string;

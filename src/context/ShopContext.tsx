@@ -75,14 +75,14 @@ import {
   purgeProductReviews,
   purgeProductActivityLogs,
 } from '../utils/mediaCleanup';
-import { loadPrivacyPreferences } from '../utils/privacyPreferences';
 import {
-  OrderNotificationEvent,
-  OrderDispatchAlert,
-  computeEstimatedDeliveryWindow,
-  buildOrderWhatsappMessage,
-  buildWhatsappDeepLink,
-} from '../utils/whatsappNotification';
+  StoredCustomerInfo,
+  normalizeCustomerPhone,
+  isRealCustomerId,
+  doesCustomerMatch,
+  upsertCustomerProfile,
+  mergeRemoteCustomersWithLocal,
+} from '../utils/customerSync';
 
 
 export const DEFAULT_OFFICIAL_CONTACT: OfficialContactInfo = {
@@ -90,7 +90,6 @@ export const DEFAULT_OFFICIAL_CONTACT: OfficialContactInfo = {
   phone: '+880 1700-123456',
   email: 'official@haatbazar.com',
   gmail: 'haatbazar.official@gmail.com',
-  whatsapp: '+880 1700-123456',
   supportHours: 'সকাল ৮:০০টা - রাত ১১:০০টা (প্রতিদিন)',
   officeAddress: 'বাড়ি #৪২, রোড #০৭, সেক্টর #৩, উত্তরা মডেল টাউন, ঢাকা-১২৩০, বাংলাদেশ।',
   tradeLicense: 'TRAD/DNCC/029182/2024',
@@ -244,13 +243,10 @@ interface ShopContextType {
   submitReview: (productId: string, rating: number, comment: string, reviewerName: string) => void;
   updateReviewStatus: (reviewId: string, status: 'Approved' | 'Pending' | 'Hidden', reply?: string) => void;
 
-  // Notifications & Order WhatsApp / Screen Dispatch
+  // Notifications
   notifications: AppNotification[];
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
-  orderDispatchAlert: OrderDispatchAlert | null;
-  dismissOrderDispatchAlert: () => void;
-  triggerOrderDispatchAlert: (order: Order, event: OrderNotificationEvent, reason?: string) => Promise<void>;
 
   // Search & Global Filters
   searchQuery: string;
@@ -1495,7 +1491,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       phone: merged.phone,
       email: merged.email,
       gmail: merged.gmail,
-      whatsapp: merged.whatsapp,
       supportHours: merged.supportHours,
       officeAddress: merged.officeAddress,
       updatedAt: new Date().toISOString(),
@@ -1524,7 +1519,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 ...(data.phone ? { phone: data.phone } : {}),
                 ...(data.email ? { email: data.email } : {}),
                 ...(data.gmail ? { gmail: data.gmail } : {}),
-                ...(data.whatsapp ? { whatsapp: data.whatsapp } : {}),
                 ...(data.supportHours ? { supportHours: data.supportHours } : {}),
                 ...(data.officeAddress ? { officeAddress: data.officeAddress } : {}),
               };
@@ -1573,7 +1567,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
             phone: DEFAULT_OFFICIAL_CONTACT.phone,
             email: DEFAULT_OFFICIAL_CONTACT.email,
             gmail: DEFAULT_OFFICIAL_CONTACT.gmail,
-            whatsapp: DEFAULT_OFFICIAL_CONTACT.whatsapp,
             supportHours: DEFAULT_OFFICIAL_CONTACT.supportHours,
             officeAddress: DEFAULT_OFFICIAL_CONTACT.officeAddress,
             logoUrl: INITIAL_WEBSITE_SETTINGS.logoUrl,
@@ -1596,30 +1589,207 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
-  // Customer List
-  const [customersList, setCustomersList] = useState<CustomerInfo[]>(() => {
-    return safeStorage.getJSON('hb_customers_list', INITIAL_CUSTOMERS_LIST);
-  });
+  // Customer Directory & Real-Time Firestore Sync
+  const deletedCustomerIdsRef = useRef<string[]>(
+    safeStorage.getJSON<string[]>('hb_deleted_customer_ids', [])
+  );
 
+  const [customersList, setCustomersList] = useState<CustomerInfo[]>(() => {
+    const deleted = safeStorage.getJSON<string[]>('hb_deleted_customer_ids', []);
+    const stored = safeStorage.getJSON<StoredCustomerInfo[]>(
+      'hb_customers_list',
+      INITIAL_CUSTOMERS_LIST
+    );
+    return stored.filter((c) => !c.id || !deleted.includes(c.id));
+  });
+  const customersListRef = useRef<StoredCustomerInfo[]>(customersList);
   useEffect(() => {
+    customersListRef.current = customersList;
     safeStorage.setJSON('hb_customers_list', customersList);
   }, [customersList]);
 
-  const updateCustomerAccount = (customerId: string, updated: Partial<CustomerInfo>) => {
-    setCustomersList((prev) =>
-      prev.map((c) => (c.id === customerId ? { ...c, ...updated } : c))
+  // Customer Profile - Clean slate for user, fully editable post-login
+  const [customer, setCustomer] = useState<CustomerInfo>(() => {
+    const saved = safeStorage.getJSON<CustomerInfo>('hb_customer', INITIAL_CUSTOMER);
+    if (saved?.name === 'Md. Sahabull Islam' || saved?.phone === '01712345678') {
+      safeStorage.setJSON('hb_customer', INITIAL_CUSTOMER);
+      return INITIAL_CUSTOMER;
+    }
+    return saved || INITIAL_CUSTOMER;
+  });
+  const customerRef = useRef<StoredCustomerInfo>(customer);
+  useEffect(() => {
+    customerRef.current = customer;
+    safeStorage.setJSON('hb_customer', customer);
+  }, [customer]);
+
+  // Sync Firestore customers collection in real time so profile edits reflect automatically in Admin Dashboard
+  useEffect(() => {
+    const customersColRef = collection(db, 'customers');
+    const deletedCustomersDocRef = doc(db, 'settings', 'deleted_customers');
+
+    const unsubDeleted = onSnapshot(
+      deletedCustomersDocRef,
+      (snap) => {
+        if (snap.exists() && Array.isArray(snap.data()?.ids)) {
+          const remoteDeleted: string[] = snap.data().ids.filter(Boolean);
+          const mergedDeleted = Array.from(
+            new Set([...deletedCustomerIdsRef.current, ...remoteDeleted])
+          );
+          deletedCustomerIdsRef.current = mergedDeleted;
+          safeStorage.setJSON('hb_deleted_customer_ids', mergedDeleted);
+          setCustomersList((prev) =>
+            prev.filter((c) => !c.id || !mergedDeleted.includes(c.id))
+          );
+        }
+      },
+      () => {}
     );
+
+    const applyRemoteCustomers = (remoteDocs: StoredCustomerInfo[]) => {
+      if (remoteDocs.length === 0) return;
+      const mergedList = mergeRemoteCustomersWithLocal(
+        customersListRef.current,
+        remoteDocs,
+        deletedCustomerIdsRef.current
+      );
+      customersListRef.current = mergedList;
+      setCustomersList(mergedList);
+      safeStorage.setJSON('hb_customers_list', mergedList);
+
+      // Keep active customer synced if updated from another tab or admin
+      const active = customerRef.current;
+      const matchingRemote = mergedList.find((c) => doesCustomerMatch(c, active));
+      if (matchingRemote) {
+        const remoteTs = matchingRemote.updatedAt ? Date.parse(matchingRemote.updatedAt) : 0;
+        const localTs = active.updatedAt ? Date.parse(active.updatedAt) : 0;
+        if (remoteTs > localTs) {
+          const updatedActive = { ...active, ...matchingRemote };
+          customerRef.current = updatedActive;
+          setCustomer(updatedActive);
+          safeStorage.setJSON('hb_customer', updatedActive);
+        }
+      }
+    };
+
+    getDocsFromServer(customersColRef)
+      .then((serverSnap) => {
+        const remoteDocs: StoredCustomerInfo[] = [];
+        serverSnap.forEach((snapDoc) => {
+          const data = snapDoc.data() as StoredCustomerInfo;
+          remoteDocs.push({ ...data, id: data.id || snapDoc.id });
+        });
+        applyRemoteCustomers(remoteDocs);
+      })
+      .catch(() => {});
+
+    const unsubCustomers = onSnapshot(
+      customersColRef,
+      (snapshot) => {
+        if (snapshot.empty) return;
+        const remoteDocs: StoredCustomerInfo[] = [];
+        snapshot.forEach((snapDoc) => {
+          const data = snapDoc.data() as StoredCustomerInfo;
+          remoteDocs.push({ ...data, id: data.id || snapDoc.id });
+        });
+        applyRemoteCustomers(remoteDocs);
+      },
+      () => {}
+    );
+
+    // Also listen for localStorage updates across tabs in the same browser
+    const handleCrossTabStorage = (e: StorageEvent) => {
+      if (e.key === 'hb_customers_list' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as StoredCustomerInfo[];
+          if (Array.isArray(parsed)) {
+            customersListRef.current = parsed;
+            setCustomersList(parsed);
+          }
+        } catch {}
+      }
+      if (e.key === 'hb_customer' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as StoredCustomerInfo;
+          if (parsed) {
+            customerRef.current = parsed;
+            setCustomer(parsed);
+          }
+        } catch {}
+      }
+    };
+    window.addEventListener('storage', handleCrossTabStorage);
+
+    return () => {
+      unsubDeleted();
+      unsubCustomers();
+      window.removeEventListener('storage', handleCrossTabStorage);
+    };
+  }, []);
+
+  const persistCustomerToFirestore = (record: StoredCustomerInfo) => {
+    if (!isRealCustomerId(record.id)) return;
+    try {
+      const cleanCust = sanitizeForFirestore({
+        ...record,
+        updatedAt: record.updatedAt || new Date().toISOString(),
+      });
+      setDoc(doc(db, 'customers', record.id), cleanCust, { merge: true }).catch(() => {});
+    } catch (err) {
+      console.warn('Customer Firestore sync skipped:', err);
+    }
+  };
+
+  const updateCustomerAccount = (customerId: string, updated: Partial<CustomerInfo>) => {
+    const nowIso = new Date().toISOString();
+    let updatedRecord: StoredCustomerInfo | undefined;
+    const nextList = customersListRef.current.map((c) => {
+      if (c.id === customerId) {
+        updatedRecord = { ...c, ...updated, updatedAt: nowIso };
+        return updatedRecord;
+      }
+      return c;
+    });
+    customersListRef.current = nextList;
+    setCustomersList(nextList);
+    safeStorage.setJSON('hb_customers_list', nextList);
+
+    if (updatedRecord) {
+      persistCustomerToFirestore(updatedRecord);
+      if (doesCustomerMatch(customerRef.current, updatedRecord)) {
+        const nextActive = { ...customerRef.current, ...updatedRecord };
+        customerRef.current = nextActive;
+        setCustomer(nextActive);
+        safeStorage.setJSON('hb_customer', nextActive);
+      }
+    }
+
     logActivity('Customer Account Modified', 'Customers', `Updated customer ${customerId} (Status: ${updated.status || 'Active'})`, customerId);
     showToast('গ্রাহক অ্যাকাউন্ট সফলভাবে আপডেট হয়েছে');
   };
 
   const suspendCustomer = (customerId: string) => {
-    const target = customersList.find((c) => c.id === customerId);
-    setCustomersList((prev) =>
-      prev.map((c) => (c.id === customerId ? { ...c, status: 'Suspended' } : c))
+    const nowIso = new Date().toISOString();
+    const target = customersListRef.current.find((c) => c.id === customerId);
+    const nextList = customersListRef.current.map((c) =>
+      c.id === customerId ? { ...c, status: 'Suspended' as const, updatedAt: nowIso } : c
     );
-    if (customer.id === customerId || customer.phone === target?.phone) {
-      setCustomer((prev) => ({ ...prev, status: 'Suspended' }));
+    customersListRef.current = nextList;
+    setCustomersList(nextList);
+    safeStorage.setJSON('hb_customers_list', nextList);
+
+    const updatedTarget = nextList.find((c) => c.id === customerId);
+    if (updatedTarget) persistCustomerToFirestore(updatedTarget);
+
+    if (
+      customerRef.current.id === customerId ||
+      (normalizeCustomerPhone(customerRef.current.phone) &&
+        normalizeCustomerPhone(customerRef.current.phone) === normalizeCustomerPhone(target?.phone))
+    ) {
+      const nextActive = { ...customerRef.current, status: 'Suspended' as const, updatedAt: nowIso };
+      customerRef.current = nextActive;
+      setCustomer(nextActive);
+      safeStorage.setJSON('hb_customer', nextActive);
     }
 
     // Automated notification for account deactivation
@@ -1639,12 +1809,27 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const activateCustomer = (customerId: string) => {
-    const target = customersList.find((c) => c.id === customerId);
-    setCustomersList((prev) =>
-      prev.map((c) => (c.id === customerId ? { ...c, status: 'Active' } : c))
+    const nowIso = new Date().toISOString();
+    const target = customersListRef.current.find((c) => c.id === customerId);
+    const nextList = customersListRef.current.map((c) =>
+      c.id === customerId ? { ...c, status: 'Active' as const, updatedAt: nowIso } : c
     );
-    if (customer.id === customerId || customer.phone === target?.phone) {
-      setCustomer((prev) => ({ ...prev, status: 'Active' }));
+    customersListRef.current = nextList;
+    setCustomersList(nextList);
+    safeStorage.setJSON('hb_customers_list', nextList);
+
+    const updatedTarget = nextList.find((c) => c.id === customerId);
+    if (updatedTarget) persistCustomerToFirestore(updatedTarget);
+
+    if (
+      customerRef.current.id === customerId ||
+      (normalizeCustomerPhone(customerRef.current.phone) &&
+        normalizeCustomerPhone(customerRef.current.phone) === normalizeCustomerPhone(target?.phone))
+    ) {
+      const nextActive = { ...customerRef.current, status: 'Active' as const, updatedAt: nowIso };
+      customerRef.current = nextActive;
+      setCustomer(nextActive);
+      safeStorage.setJSON('hb_customer', nextActive);
     }
 
     const actNotif: AppNotification = {
@@ -1663,8 +1848,17 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const deleteCustomer = (customerId: string) => {
-    const target = customersList.find((c) => c.id === customerId);
-    setCustomersList((prev) => prev.filter((c) => c.id !== customerId));
+    const target = customersListRef.current.find((c) => c.id === customerId);
+    const nextList = customersListRef.current.filter((c) => c.id !== customerId);
+    customersListRef.current = nextList;
+    setCustomersList(nextList);
+    safeStorage.setJSON('hb_customers_list', nextList);
+
+    const nextDeleted = Array.from(new Set([...deletedCustomerIdsRef.current, customerId]));
+    deletedCustomerIdsRef.current = nextDeleted;
+    safeStorage.setJSON('hb_deleted_customer_ids', nextDeleted);
+    setDoc(doc(db, 'settings', 'deleted_customers'), { ids: nextDeleted }, { merge: true }).catch(() => {});
+    deleteDoc(doc(db, 'customers', customerId)).catch(() => {});
 
     // Automated notification for permanent deletion
     const delNotif: AppNotification = {
@@ -1678,7 +1872,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     setNotifications((prev) => [delNotif, ...prev]);
 
-    if (customer.id === customerId || customer.phone === target?.phone) {
+    if (
+      customerRef.current.id === customerId ||
+      (normalizeCustomerPhone(customerRef.current.phone) &&
+        normalizeCustomerPhone(customerRef.current.phone) === normalizeCustomerPhone(target?.phone))
+    ) {
       setIsLoggedIn(false);
       safeStorage.setItem('hb_logged_in', 'false');
     }
@@ -1748,19 +1946,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     safeStorage.setJSON('hb_orders', orders);
   }, [orders]);
 
-  // Customer Profile - Clean slate for user, fully editable post-login
-  const [customer, setCustomer] = useState<CustomerInfo>(() => {
-    const saved = safeStorage.getJSON<CustomerInfo>('hb_customer', INITIAL_CUSTOMER);
-    if (saved?.name === 'Md. Sahabull Islam' || saved?.phone === '01712345678') {
-      safeStorage.setJSON('hb_customer', INITIAL_CUSTOMER);
-      return INITIAL_CUSTOMER;
-    }
-    return saved || INITIAL_CUSTOMER;
-  });
-
-  useEffect(() => {
-    safeStorage.setJSON('hb_customer', customer);
-  }, [customer]);
+  // Customer state is initialized above alongside customersList for real-time sync
 
   // Returns
   const [returns, setReturns] = useState<ReturnRequest[]>(() => {
@@ -1960,24 +2146,39 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Customer Profile Update Function
+  // Customer Profile Update Function (automatically syncs active customer, Admin customersList, and Firestore)
   const updateCustomerProfile = (updated: Partial<CustomerInfo>) => {
-    setCustomer((prev) => {
-      const merged = { ...prev, ...updated, id: prev.id || updated.id || 'cust-current' };
-      safeStorage.setJSON('hb_customer', merged);
-      if (merged.id) {
-        try {
-          const cleanCust = sanitizeForFirestore({
-            ...merged,
-            updatedAt: new Date().toISOString(),
-          });
-          setDoc(doc(db, 'customers', merged.id), cleanCust, { merge: true }).catch(() => {});
-        } catch (err) {
-          console.warn('Customer firestore update skipped:', err);
-        }
-      }
-      return merged;
-    });
+    const { nextCustomer, nextList } = upsertCustomerProfile(
+      customersListRef.current,
+      customerRef.current,
+      updated
+    );
+
+    if (
+      nextCustomer.id &&
+      deletedCustomerIdsRef.current.includes(nextCustomer.id)
+    ) {
+      const restoredDeleted = deletedCustomerIdsRef.current.filter(
+        (id) => id !== nextCustomer.id
+      );
+      deletedCustomerIdsRef.current = restoredDeleted;
+      safeStorage.setJSON('hb_deleted_customer_ids', restoredDeleted);
+      setDoc(
+        doc(db, 'settings', 'deleted_customers'),
+        { ids: restoredDeleted },
+        { merge: true }
+      ).catch(() => {});
+    }
+
+    customerRef.current = nextCustomer;
+    setCustomer(nextCustomer);
+    safeStorage.setJSON('hb_customer', nextCustomer);
+
+    customersListRef.current = nextList;
+    setCustomersList(nextList);
+    safeStorage.setJSON('hb_customers_list', nextList);
+
+    persistCustomerToFirestore(nextCustomer);
   };
 
   // Orders
@@ -2057,9 +2258,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setOrders((prev) => [newOrder, ...prev]);
     safeStorage.setJSON('hb_orders', [newOrder, ...orders]);
 
-    // Automatically update customer profile with details entered during order:
-    // নাম, ফোন নম্বর, জিমেইল অ্যাড্রেস এবং যাবতীয় ঠিকানা
+    // Automatically update customer profile & directory with details entered during order
     if (orderData.customer) {
+      const existingMatch = customersListRef.current.find((c) =>
+        doesCustomerMatch(c, orderData.customer)
+      );
       updateCustomerProfile({
         name: orderData.customer.name,
         phone: orderData.customer.phone,
@@ -2072,55 +2275,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addressDetails: orderData.customer.addressDetails,
         isManualAddress: orderData.customer.isManualAddress,
         manualAddress: orderData.customer.manualAddress,
-      });
-
-      // Synchronize into customer directory (customersList)
-      setCustomersList((prev) => {
-        const idx = prev.findIndex(
-          (c) =>
-            (orderData.customer.phone && c.phone === orderData.customer.phone) ||
-            (orderData.customer.email && c.email === orderData.customer.email)
-        );
-        if (idx >= 0) {
-          const existing = prev[idx];
-          const updated: CustomerInfo = {
-            ...existing,
-            name: orderData.customer.name || existing.name,
-            phone: orderData.customer.phone || existing.phone,
-            email: orderData.customer.email || existing.email,
-            division: orderData.customer.division || existing.division,
-            district: orderData.customer.district || existing.district,
-            upazila: orderData.customer.upazila || existing.upazila,
-            thana: orderData.customer.thana || existing.thana,
-            village: orderData.customer.village || existing.village,
-            addressDetails: orderData.customer.addressDetails || existing.addressDetails,
-            totalOrders: (existing.totalOrders || 0) + 1,
-            totalSpent: (existing.totalSpent || 0) + newOrder.totalAmount,
-            lastOrderDate: nowStr,
-          };
-          const next = [...prev];
-          next[idx] = updated;
-          return next;
-        } else {
-          const newCust: CustomerInfo = {
-            id: `cust-${Date.now()}`,
-            name: orderData.customer.name,
-            phone: orderData.customer.phone,
-            email: orderData.customer.email,
-            division: orderData.customer.division,
-            district: orderData.customer.district,
-            upazila: orderData.customer.upazila,
-            thana: orderData.customer.thana,
-            village: orderData.customer.village,
-            addressDetails: orderData.customer.addressDetails,
-            totalOrders: 1,
-            totalSpent: newOrder.totalAmount,
-            lastOrderDate: nowStr,
-            status: 'Active',
-            avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
-          };
-          return [newCust, ...prev];
-        }
+        totalOrders: (existingMatch?.totalOrders ?? customerRef.current.totalOrders ?? 0) + 1,
+        totalSpent:
+          (existingMatch?.totalSpent ?? customerRef.current.totalSpent ?? 0) +
+          newOrder.totalAmount,
+        lastOrderDate: nowStr,
       });
     }
 
@@ -2151,9 +2310,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     setNotifications((prev) => [orderNotif, ...prev]);
 
-    // Trigger automatic WhatsApp delivery or on-screen in-app notification fallback
-    void triggerOrderDispatchAlert(newOrder, 'placed');
-
     return newOrder;
   };
 
@@ -2177,16 +2333,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         linkPage: 'order-tracking',
       };
       setNotifications((prev) => [cancelNotif, ...prev]);
-    }
-
-    if (targetOrder) {
-      if (status === 'Confirmed') {
-        void triggerOrderDispatchAlert({ ...targetOrder, status }, 'confirmed', note);
-      } else if (status === 'Shipped') {
-        void triggerOrderDispatchAlert({ ...targetOrder, status }, 'shipped', note);
-      } else if (status === 'Cancelled') {
-        void triggerOrderDispatchAlert({ ...targetOrder, status }, 'cancelled', note);
-      }
     }
 
     setOrders((prev) =>
@@ -2420,163 +2566,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast(language === 'bn' ? 'রিভিউ প্রদানের জন্য ধন্যবাদ!' : 'Thank you for your verified review!');
   };
 
-  // Order WhatsApp Notification + On-Screen In-App Fallback
-  const [orderDispatchAlert, setOrderDispatchAlert] = useState<OrderDispatchAlert | null>(null);
-
-  const dismissOrderDispatchAlert = () => {
-    setOrderDispatchAlert(null);
-  };
-
-  const triggerOrderDispatchAlert = async (
-    order: Order,
-    event: OrderNotificationEvent,
-    reason?: string
-  ) => {
-    const prefs = loadPrivacyPreferences();
-    const eta = computeEstimatedDeliveryWindow(order);
-    const fullMessage = buildOrderWhatsappMessage({
-      order,
-      event,
-      officialWhatsapp: officialContact.whatsapp,
-      reason,
-    });
-    const deepLink = buildWhatsappDeepLink(officialContact.whatsapp, fullMessage);
-    const itemsSummary = order.items
-      .map((item) => `${item.nameBn || item.name} × ${item.quantity}`)
-      .join(', ');
-
-    const alertId = `dispatch-${order.id}-${event}`;
-
-    const upsertAppNotification = (
-      deliveredVia: 'whatsapp' | 'in_app_fallback',
-      reasonBn?: string
-    ) => {
-      const notifId = `notif-${alertId}`;
-      const title =
-        deliveredVia === 'whatsapp'
-          ? `হোয়াটসঅ্যাপে অর্ডার আপডেট পাঠানো হয়েছে (${order.id})`
-          : `স্ক্রিন অর্ডার নোটিফিকেশন (${order.id})`;
-      const message =
-        deliveredVia === 'whatsapp'
-          ? `আপনার ${order.customer.phone} নম্বরে অফিশিয়াল হোয়াটসঅ্যাপ থেকে অর্ডারের বিবরণ ও ডেলিভারি সময় (${eta.bn}) পাঠানো হয়েছে।`
-          : `${reasonBn || 'হোয়াটসঅ্যাপ অনুপলব্ধ থাকায় এখানে দেখানো হয়েছে।'} ডেলিভারি সময়: ${eta.bn}। পণ্য: ${itemsSummary} (মোট: ৳${order.totalAmount})`;
-
-      setNotifications((prev) => {
-        const existingIdx = prev.findIndex((n) => n.id === notifId);
-        const item: AppNotification = {
-          id: notifId,
-          type: 'order',
-          title,
-          message,
-          timestamp: 'এইমাত্র',
-          isRead: false,
-          linkPage: 'order-tracking',
-        };
-        if (existingIdx >= 0) {
-          const next = [...prev];
-          next[existingIdx] = item;
-          return next;
-        }
-        return [item, ...prev];
-      });
-    };
-
-    if (!prefs.orderWhatsappAlerts) {
-      const disabledAlert: OrderDispatchAlert = {
-        id: alertId,
-        orderId: order.id,
-        event,
-        deliveredVia: 'in_app_fallback',
-        customerPhone: order.customer.phone,
-        officialWhatsapp: officialContact.whatsapp,
-        estimatedDeliveryBn: eta.bn,
-        estimatedDeliveryEn: eta.en,
-        totalAmount: order.totalAmount,
-        itemsSummary,
-        reasonBn:
-          'আপনার প্রাইভেসি সেটিংসে অর্ডার হোয়াটসঅ্যাপ নোটিফিকেশন বন্ধ রাখা হয়েছে। তাই সরাসরি অ্যাপ স্ক্রিনে অর্ডার ডিটেইলস দেখানো হয়েছে।',
-        reasonEn:
-          'Order WhatsApp notifications are disabled in your Privacy Settings, so full details are shown on screen.',
-        fullMessage,
-        whatsappDeepLink: deepLink,
-        timestamp: new Date().toISOString(),
-      };
-      setOrderDispatchAlert(disabledAlert);
-      upsertAppNotification('in_app_fallback', disabledAlert.reasonBn);
-      return;
-    }
-
-    // Show immediate in-app banner while dispatching to server
-    const initialAlert: OrderDispatchAlert = {
-      id: alertId,
-      orderId: order.id,
-      event,
-      deliveredVia: 'in_app_fallback',
-      customerPhone: order.customer.phone,
-      officialWhatsapp: officialContact.whatsapp,
-      estimatedDeliveryBn: eta.bn,
-      estimatedDeliveryEn: eta.en,
-      totalAmount: order.totalAmount,
-      itemsSummary,
-      reasonBn: 'গ্রাহকের নম্বরে হোয়াটসঅ্যাপ বার্তা যাচাই ও পাঠানো হচ্ছে...',
-      reasonEn: 'Checking WhatsApp availability and dispatching order update...',
-      fullMessage,
-      whatsappDeepLink: deepLink,
-      timestamp: new Date().toISOString(),
-    };
-    setOrderDispatchAlert(initialAlert);
-
-    try {
-      const res = await fetch('/api/whatsapp/send-order-notification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customerPhone: order.customer.phone,
-          officialWhatsapp: officialContact.whatsapp,
-          orderId: order.id,
-          event,
-          message: fullMessage,
-        }),
-      });
-      const data = (await res.json().catch(() => null)) as {
-        deliveredVia?: 'whatsapp' | 'in_app_fallback';
-        reasonMessageBn?: string;
-        reasonMessageEn?: string;
-        whatsappDeepLink?: string;
-      } | null;
-
-      const deliveredVia = data?.deliveredVia === 'whatsapp' ? 'whatsapp' : 'in_app_fallback';
-      const resolvedAlert: OrderDispatchAlert = {
-        ...initialAlert,
-        deliveredVia,
-        reasonBn:
-          deliveredVia === 'whatsapp'
-            ? `অফিশিয়াল হোয়াটসঅ্যাপ (${officialContact.whatsapp}) থেকে আপনার ${order.customer.phone} নম্বরে অর্ডার আপডেট পাঠানো হয়েছে।`
-            : data?.reasonMessageBn ||
-              'গ্রাহকের নম্বরে হোয়াটসঅ্যাপ সংযোগ না পাওয়ায় সরাসরি অ্যাপ স্ক্রিনে অর্ডার নোটিফিকেশন দেখানো হয়েছে।',
-        reasonEn:
-          deliveredVia === 'whatsapp'
-            ? `Order update sent to ${order.customer.phone} via official WhatsApp (${officialContact.whatsapp}).`
-            : data?.reasonMessageEn ||
-              'Customer phone is unreachable on WhatsApp; full order notification displayed on screen.',
-        whatsappDeepLink: data?.whatsappDeepLink || deepLink,
-      };
-      setOrderDispatchAlert(resolvedAlert);
-      upsertAppNotification(deliveredVia, resolvedAlert.reasonBn);
-    } catch {
-      const fallbackAlert: OrderDispatchAlert = {
-        ...initialAlert,
-        deliveredVia: 'in_app_fallback',
-        reasonBn:
-          'সার্ভার থেকে হোয়াটসঅ্যাপ সংযোগ পাওয়া যায়নি। তাই আপনার স্ক্রিনে সম্পূর্ণ অর্ডার ডিটেইলস দেখানো হয়েছে।',
-        reasonEn:
-          'Could not reach WhatsApp server gateway; full order details displayed on screen.',
-      };
-      setOrderDispatchAlert(fallbackAlert);
-      upsertAppNotification('in_app_fallback', fallbackAlert.reasonBn);
-    }
-  };
-
   // Notifications
   const markNotificationRead = (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
@@ -2698,9 +2687,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         notifications,
         markNotificationRead,
         markAllNotificationsRead,
-        orderDispatchAlert,
-        dismissOrderDispatchAlert,
-        triggerOrderDispatchAlert,
         searchQuery,
         setSearchQuery,
         selectedCategoryFilter,

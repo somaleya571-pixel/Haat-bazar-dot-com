@@ -3,7 +3,6 @@
  * Optimizes runtime behavior for:
  * - Facebook In-App Browser (FBAN, FBAV)
  * - Messenger In-App Browser (FB_IAB)
- * - WhatsApp In-App Browser
  * - Instagram In-App Browser
  * - Samsung Internet, iOS Safari, Chrome, Firefox, Edge, Opera
  */
@@ -11,7 +10,6 @@
 export interface BrowserEnvironment {
   isFacebook: boolean;
   isMessenger: boolean;
-  isWhatsApp: boolean;
   isInstagram: boolean;
   isInAppBrowser: boolean;
   isIOS: boolean;
@@ -24,7 +22,6 @@ export function detectBrowserEnvironment(): BrowserEnvironment {
     return {
       isFacebook: false,
       isMessenger: false,
-      isWhatsApp: false,
       isInstagram: false,
       isInAppBrowser: false,
       isIOS: false,
@@ -36,16 +33,14 @@ export function detectBrowserEnvironment(): BrowserEnvironment {
   const ua = navigator.userAgent;
   const isFacebook = /FBAN|FBAV/i.test(ua);
   const isMessenger = /FB_IAB|Messenger/i.test(ua);
-  const isWhatsApp = /WhatsApp/i.test(ua);
   const isInstagram = /Instagram/i.test(ua);
   const isIOS = /iPhone|iPad|iPod/i.test(ua);
   const isAndroid = /Android/i.test(ua);
-  const isInAppBrowser = isFacebook || isMessenger || isWhatsApp || isInstagram || /wv|FB_IAB/i.test(ua);
+  const isInAppBrowser = isFacebook || isMessenger || isInstagram || /wv|FB_IAB/i.test(ua);
 
   let browserName = 'Browser';
   if (isFacebook) browserName = 'Facebook In-App Browser';
   else if (isMessenger) browserName = 'Messenger In-App Browser';
-  else if (isWhatsApp) browserName = 'WhatsApp In-App Browser';
   else if (isInstagram) browserName = 'Instagram In-App Browser';
   else if (/SamsungBrowser/i.test(ua)) browserName = 'Samsung Internet';
   else if (/Chrome/i.test(ua) && !/Edge|OPR/i.test(ua)) browserName = 'Google Chrome';
@@ -57,7 +52,6 @@ export function detectBrowserEnvironment(): BrowserEnvironment {
   return {
     isFacebook,
     isMessenger,
-    isWhatsApp,
     isInstagram,
     isInAppBrowser,
     isIOS,
@@ -72,8 +66,8 @@ export function detectBrowserEnvironment(): BrowserEnvironment {
 export function openExternalUrlSafely(url: string, target: string = '_blank') {
   if (typeof window === 'undefined') return;
 
-  // Tel, mailto, whatsapp links should open naturally without blank target in webviews
-  if (url.startsWith('tel:') || url.startsWith('mailto:') || url.startsWith('https://wa.me/')) {
+  // Tel and mailto links should open naturally without blank target in webviews
+  if (url.startsWith('tel:') || url.startsWith('mailto:')) {
     window.location.href = url;
     return;
   }

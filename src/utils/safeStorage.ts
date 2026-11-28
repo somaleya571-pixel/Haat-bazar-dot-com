@@ -1,6 +1,6 @@
 /**
  * Safe Storage Layer for Universal Browser & In-App Browser Compatibility
- * (Facebook In-App Browser, Messenger, WhatsApp, Instagram, Samsung Internet, iOS Safari Private Browsing)
+ * (In-App Browsers, Messenger, Instagram, Samsung Internet, iOS Safari Private Browsing)
  * 
  * Prevents DOMException: SecurityError, QuotaExceededError, or localStorage access restrictions
  * in sandboxed mobile webviews by falling back to a thread-safe in-memory store.

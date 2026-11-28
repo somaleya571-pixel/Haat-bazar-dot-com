@@ -69,7 +69,6 @@ export const AdminSettingsPage: React.FC = () => {
   const [phone, setPhone] = useState(officialContact.phone);
   const [gmail, setGmail] = useState(officialContact.gmail);
   const [email, setEmail] = useState(officialContact.email);
-  const [whatsapp, setWhatsapp] = useState(officialContact.whatsapp);
   const [supportHours, setSupportHours] = useState(officialContact.supportHours);
   const [officeAddress, setOfficeAddress] = useState(officialContact.officeAddress);
 
@@ -79,7 +78,6 @@ export const AdminSettingsPage: React.FC = () => {
     phone !== officialContact.phone ||
     gmail !== officialContact.gmail ||
     email !== officialContact.email ||
-    whatsapp !== officialContact.whatsapp ||
     supportHours !== officialContact.supportHours ||
     officeAddress !== officialContact.officeAddress;
 
@@ -88,7 +86,6 @@ export const AdminSettingsPage: React.FC = () => {
     setPhone(officialContact.phone);
     setGmail(officialContact.gmail);
     setEmail(officialContact.email);
-    setWhatsapp(officialContact.whatsapp);
     setSupportHours(officialContact.supportHours);
     setOfficeAddress(officialContact.officeAddress);
     showToast('যোগাযোগ সেটিংস পূর্বাবস্থায় রিসেট করা হয়েছে');
@@ -125,7 +122,6 @@ export const AdminSettingsPage: React.FC = () => {
       phone,
       gmail,
       email,
-      whatsapp,
       supportHours,
       officeAddress,
     });
@@ -465,15 +461,6 @@ export const AdminSettingsPage: React.FC = () => {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">WhatsApp Support Number</label>
-              <input
-                type="text"
-                value={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
               />
             </div>

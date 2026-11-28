@@ -6,13 +6,9 @@ import {
   Printer,
   ShoppingBag,
   MapPin,
-  MessageCircle,
-  BellRing,
-  Clock,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { formatCurrency } from '../utils/pricing';
-import { computeEstimatedDeliveryWindow } from '../utils/whatsappNotification';
 
 export const OrderConfirmationPage: React.FC = () => {
   const {
@@ -20,8 +16,6 @@ export const OrderConfirmationPage: React.FC = () => {
     pageParams,
     navigateTo,
     customerLanguage: language,
-    orderDispatchAlert,
-    officialContact,
   } = useShop();
 
   const isBn = language === 'bn';
@@ -44,10 +38,6 @@ export const OrderConfirmationPage: React.FC = () => {
       </div>
     );
   }
-
-  const eta = computeEstimatedDeliveryWindow(order);
-  const matchingAlert =
-    orderDispatchAlert && orderDispatchAlert.orderId === order.id ? orderDispatchAlert : null;
 
   const handlePrint = () => {
     window.print();
@@ -73,8 +63,8 @@ export const OrderConfirmationPage: React.FC = () => {
           </span>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 mt-2">
             {isBn
-              ? 'ধন্যবাদ! আপনার অর্ডার সফলভাবে সংরক্ষিত ও নিশ্চিত হয়েছে'
-              : 'Thank you! Your order has been saved and received'}
+              ? 'ধন্যবাদ! আপনার অর্ডার সফলভাবে নিশ্চিত হয়েছে'
+              : 'Thank you! Your order has been confirmed'}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {isBn ? 'আপনার অর্ডার ট্র্যাকিং আইডি:' : 'Your Order Tracking ID:'}{' '}
@@ -113,71 +103,6 @@ export const OrderConfirmationPage: React.FC = () => {
             <span>{isBn ? 'প্রিন্ট / রসিদ' : 'Print / Receipt'}</span>
           </button>
         </div>
-      </div>
-
-      {/* Real-time Delivery ETA & WhatsApp / Screen Notification Status */}
-      <div className="bg-white dark:bg-[#141f17] rounded-2xl p-5 border border-slate-200 dark:border-[#27392c] shadow-xs space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-[#27392c] pb-3">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400">
-              {matchingAlert?.deliveredVia === 'whatsapp' ? (
-                <MessageCircle className="w-4 h-4" />
-              ) : (
-                <BellRing className="w-4 h-4" />
-              )}
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                {matchingAlert?.deliveredVia === 'whatsapp'
-                  ? isBn
-                    ? 'হোয়াটসঅ্যাপ অর্ডার আপডেট পাঠানো হয়েছে'
-                    : 'WhatsApp Order Update Dispatched'
-                  : isBn
-                  ? 'অন-স্ক্রিন ও হোয়াটসঅ্যাপ নোটিফিকেশন স্ট্যাটাস'
-                  : 'Order Notification & Delivery Estimate'}
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {isBn ? 'অফিশিয়াল হোয়াটসঅ্যাপ:' : 'Official WhatsApp:'}{' '}
-                <strong className="font-mono text-slate-700 dark:text-slate-200">
-                  {officialContact.whatsapp}
-                </strong>
-              </p>
-            </div>
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-300 text-xs font-bold self-start sm:self-auto">
-            <Clock className="w-3.5 h-3.5" />
-            <span>{isBn ? `ডেলিভারি: ${eta.bn}` : `ETA: ${eta.en}`}</span>
-          </div>
-        </div>
-
-        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          {matchingAlert
-            ? isBn
-              ? matchingAlert.reasonBn
-              : matchingAlert.reasonEn
-            : isBn
-            ? `আপনার অর্ডারটি সংরক্ষিত হয়েছে। কনফার্ম হওয়ার পর ${eta.bn} (${order.customer.district}) পৌঁছে যাবে।`
-            : `Your order is saved and will arrive ${eta.en} in ${order.customer.district} once confirmed.`}
-        </p>
-
-        {matchingAlert?.whatsappDeepLink && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <a
-              href={matchingAlert.whatsappDeepLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>
-                {isBn
-                  ? 'অফিশিয়াল হোয়াটসঅ্যাপে অর্ডার কপি পাঠান / দেখুন'
-                  : 'Open Order Copy in Official WhatsApp'}
-              </span>
-            </a>
-          </div>
-        )}
       </div>
 
       {/* Structured Details Breakdown */}

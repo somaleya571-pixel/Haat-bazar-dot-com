@@ -128,9 +128,7 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
             personalizedRecommendations: true,
             marketingCookies: false,
             orderSmsAlerts: true,
-            orderWhatsappAlerts: true,
             promotionalEmails: true,
-            whatsappPromos: false,
             saveLocationHistory: true,
             saveSearchHistory: true,
             updatedAt: new Date().toISOString(),
@@ -141,9 +139,7 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
             personalizedRecommendations: false,
             marketingCookies: false,
             orderSmsAlerts: true,
-            orderWhatsappAlerts: false,
             promotionalEmails: false,
-            whatsappPromos: false,
             saveLocationHistory: false,
             saveSearchHistory: false,
             updatedAt: new Date().toISOString(),
@@ -474,26 +470,6 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
               />
 
               <PrivacyToggleRow
-                title={
-                  isBn
-                    ? 'স্বয়ংক্রিয় হোয়াটসঅ্যাপ অর্ডার নোটিফিকেশন'
-                    : 'Automatic WhatsApp Order Updates'
-                }
-                badgeText={
-                  prefs.orderWhatsappAlerts
-                    ? isBn ? 'হোয়াটসঅ্যাপ + স্ক্রিন ব্যাকআপ' : 'WhatsApp + Screen Fallback'
-                    : isBn ? 'শুধু স্ক্রিন নোটিফিকেশন' : 'Screen Only'
-                }
-                description={
-                  isBn
-                    ? `অর্ডার কনফার্ম, শিপ বা বাতিল হলে আমাদের অফিশিয়াল হোয়াটসঅ্যাপ (${officialContact.whatsapp}) থেকে আপনার নম্বরে ডেলিভারির সময়সহ বিস্তারিত পাঠানো হবে। নম্বরে হোয়াটসঅ্যাপ না থাকলে বা এটি বন্ধ রাখলে সরাসরি অ্যাপ স্ক্রিনে নোটিফিকেশন দেখাবে।`
-                    : `Automatically sends order confirmation, delivery ETA, and status updates from official WhatsApp (${officialContact.whatsapp}). Falls back to an on-screen alert if WhatsApp is unavailable or turned off.`
-                }
-                checked={prefs.orderWhatsappAlerts}
-                onChange={(val) => handleTogglePref('orderWhatsappAlerts', val)}
-              />
-
-              <PrivacyToggleRow
                 title={isBn ? 'অফার, কুপন ও ডিজিটাল ইনভয়েস ইমেইল' : 'Promotional Offers & Email Receipts'}
                 description={
                   isBn
@@ -502,17 +478,6 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
                 }
                 checked={prefs.promotionalEmails}
                 onChange={(val) => handleTogglePref('promotionalEmails', val)}
-              />
-
-              <PrivacyToggleRow
-                title={isBn ? 'হোয়াটসঅ্যাপ ও পুশ নোটিফিকেশন' : 'WhatsApp & Push Notifications'}
-                description={
-                  isBn
-                    ? 'হোয়াটসঅ্যাপ বা ব্রাউজার নোটিফিকেশনের মাধ্যমে ফ্ল্যাশ সেল ও স্টক ফেরার খবর পেতে।'
-                    : 'Get notified via WhatsApp or browser push when flash deals or restocks go live.'
-                }
-                checked={prefs.whatsappPromos}
-                onChange={(val) => handleTogglePref('whatsappPromos', val)}
               />
             </div>
           </div>

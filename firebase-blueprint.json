@@ -36,7 +36,6 @@
         "phone": { "type": "string" },
         "email": { "type": "string" },
         "gmail": { "type": "string" },
-        "whatsapp": { "type": "string" },
         "supportHours": { "type": "string" },
         "officeAddress": { "type": "string" },
         "logoUrl": { "type": "string" },

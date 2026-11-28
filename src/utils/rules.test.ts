@@ -48,13 +48,14 @@ import {
   savePrivacyPreferences,
 } from './privacyPreferences.js';
 import {
-  normalizeBangladeshWhatsappNumber,
-  computeEstimatedDeliveryWindow,
-  buildOrderWhatsappMessage,
-  buildWhatsappDeepLink,
-} from './whatsappNotification.js';
+  normalizeCustomerPhone,
+  upsertCustomerProfile,
+  mergeRemoteCustomersWithLocal,
+  filterOrdersForCustomer,
+  filterTicketsForCustomer,
+} from './customerSync.js';
 import { safeStorage } from './safeStorage.js';
-import type { ActivityLog, Order, Product, ProductReview } from '../types/index.js';
+import type { ActivityLog, CustomerInfo, Order, Product, ProductReview, SupportTicket } from '../types/index.js';
 
 test('calculateEffectivePrice applies discount when within active dates', () => {
   const now = new Date('2026-11-06T12:00:00Z');
@@ -463,65 +464,174 @@ test('privacyPreferences enforces essential cookies, persists toggles, and build
   assert.equal(exported.accountProfile.name, 'Test Customer');
   assert.deepEqual(exported.wishlistProductIds, ['prod-1']);
   assert.equal(exported.privacyPreferences.marketingCookies, true);
-  assert.equal(exported.privacyPreferences.orderWhatsappAlerts, true);
 
   safeStorage.removeItem(PRIVACY_PREFERENCES_STORAGE_KEY);
 });
 
-test('whatsappNotification normalizes Bangladesh numbers, computes delivery ETA, and builds order updates', () => {
-  assert.equal(normalizeBangladeshWhatsappNumber('01712345678'), '8801712345678');
-  assert.equal(normalizeBangladeshWhatsappNumber('+880 1812-345678'), '8801812345678');
-  assert.equal(normalizeBangladeshWhatsappNumber('12345'), null);
+test('customerSync automatically upserts customer profile & avatar updates into Admin directory and filters per-customer orders/tickets', () => {
+  assert.equal(normalizeCustomerPhone('+880 1712-345678'), '01712345678');
+  assert.equal(normalizeCustomerPhone('8801819876543'), '01819876543');
 
-  const makeOrder = (district: string): Order => ({
-    id: 'HB-2026-10001',
-    date: 'Nov 28, 2026',
-    status: 'Pending',
-    paymentMethod: 'Cash on Delivery',
-    paymentStatus: 'Cash on Delivery',
-    subtotal: 500,
-    deliveryCharge: 60,
-    totalAmount: 560,
-    customer: {
-      name: 'Karim',
-      phone: '01712345678',
-      email: 'karim@example.com',
-      division: 'Dhaka',
-      district,
-      upazila: 'Uttara',
-      thana: 'Uttara',
-      village: 'Sector 3',
-      addressDetails: 'Road 7, House 42',
+  const initialList: CustomerInfo[] = [
+    {
+      id: 'CUST-002',
+      name: 'Nasrin Akhter',
+      phone: '01819-876543',
+      email: 'nasrin@example.com',
+      district: 'Chittagong',
+      upazila: 'Panchlaish',
+      thana: 'Panchlaish Thana',
+      village: 'GEC Circle',
+      addressDetails: 'Flat 3B',
+      status: 'Active',
+      totalOrders: 2,
+      totalSpent: 1850,
     },
-    items: [
+  ];
+
+  // 1. Brand-new customer uploads profile picture first, then updates name/phone/address
+  const emptyCustomer: CustomerInfo = {
+    name: '',
+    phone: '',
+    email: '',
+    district: '',
+    upazila: '',
+    thana: '',
+    village: '',
+    addressDetails: '',
+  };
+
+  const step1 = upsertCustomerProfile(
+    initialList,
+    emptyCustomer,
+    { avatar: 'https://res.cloudinary.com/demo/image/upload/v1/avatar-new.jpg' },
+    { now: 1764000001000 }
+  );
+  assert.equal(step1.resolvedId, 'CUST-1764000001000');
+  assert.equal(step1.nextList.length, 2);
+  assert.equal(step1.nextList[0].avatar, 'https://res.cloudinary.com/demo/image/upload/v1/avatar-new.jpg');
+
+  // 2. Same customer edits name, phone, and address -> updates existing entry in place, preserving avatar
+  const step2 = upsertCustomerProfile(
+    step1.nextList,
+    step1.nextCustomer,
+    {
+      name: 'Tariqul Islam',
+      phone: '+880 1799-112233',
+      email: 'tariqul@example.com',
+      district: 'Dhaka',
+      upazila: 'Mirpur',
+      addressDetails: 'Road 5, Mirpur 10',
+    },
+    { now: 1764000002000 }
+  );
+  assert.equal(step2.resolvedId, 'CUST-1764000001000');
+  assert.equal(step2.nextList.length, 2);
+  assert.equal(step2.nextList[0].name, 'Tariqul Islam');
+  assert.equal(step2.nextList[0].avatar, 'https://res.cloudinary.com/demo/image/upload/v1/avatar-new.jpg');
+
+  // 3. Matching existing customer by formatted phone updates in place without duplicating
+  const step3 = upsertCustomerProfile(
+    step2.nextList,
+    emptyCustomer,
+    {
+      phone: '+8801819876543',
+      addressDetails: 'Updated Flat 4C, GEC Circle',
+    },
+    { now: 1764000003000 }
+  );
+  assert.equal(step3.resolvedId, 'CUST-002');
+  assert.equal(step3.nextList.length, 2);
+  assert.equal(step3.nextList[1].addressDetails, 'Updated Flat 4C, GEC Circle');
+  assert.equal(step3.nextList[1].totalSpent, 1850);
+
+  // 4. Remote Firestore merge respects newer timestamps and excludes deleted IDs
+  const merged = mergeRemoteCustomersWithLocal(
+    step3.nextList,
+    [
       {
-        productId: 'p-1',
-        name: 'Mustard Oil',
-        nameBn: 'সরিষার তেল',
-        price: 500,
-        quantity: 1,
-        image: '',
+        ...step2.nextCustomer,
+        name: 'Tariqul Islam Verified',
+        updatedAt: new Date(1764000009000).toISOString(),
+      },
+      {
+        ...step3.nextCustomer,
+        id: 'CUST-DELETED',
+        name: 'Should Stay Deleted',
       },
     ],
-    trackingHistory: [],
-  });
+    ['CUST-DELETED']
+  );
+  assert.equal(merged.length, 2);
+  assert.equal(
+    merged.find((c) => c.id === 'CUST-1764000001000')?.name,
+    'Tariqul Islam Verified'
+  );
 
-  const dhakaEta = computeEstimatedDeliveryWindow(makeOrder('Dhaka'));
-  assert.match(dhakaEta.bn, /১–২/);
-  const outsideEta = computeEstimatedDeliveryWindow(makeOrder('Rajshahi'));
-  assert.match(outsideEta.bn, /২–৩/);
+  // 5. Order and ticket filters match strictly by customer identity / normalized phone
+  const sampleOrders: Order[] = [
+    {
+      id: 'HB-2026-10001',
+      date: '28 Nov 2026',
+      status: 'Pending',
+      items: [],
+      subtotal: 500,
+      deliveryCharge: 60,
+      totalAmount: 560,
+      paymentMethod: 'Cash on Delivery',
+      paymentStatus: 'Cash on Delivery',
+      customer: { ...step2.nextCustomer, phone: '01799112233' },
+      trackingHistory: [],
+    },
+    {
+      id: 'HB-2026-10002',
+      date: '28 Nov 2026',
+      status: 'Delivered',
+      items: [],
+      subtotal: 900,
+      deliveryCharge: 60,
+      totalAmount: 960,
+      paymentMethod: 'bKash',
+      paymentStatus: 'Paid (Verified)',
+      customer: initialList[0],
+      trackingHistory: [],
+    },
+  ];
+  const filteredOrders = filterOrdersForCustomer(sampleOrders, step2.nextCustomer);
+  assert.deepEqual(filteredOrders.map((o) => o.id), ['HB-2026-10001']);
 
-  const confirmedMsg = buildOrderWhatsappMessage({
-    order: makeOrder('Dhaka'),
-    event: 'confirmed',
-    officialWhatsapp: '+880 1700-123456',
-  });
-  assert.ok(confirmedMsg.includes('HB-2026-10001'));
-  assert.ok(confirmedMsg.includes('সরিষার তেল'));
-  assert.ok(confirmedMsg.includes('কনফার্ম হয়েছে'));
-  assert.ok(confirmedMsg.includes('১–২ কার্যদিবসের মধ্যে'));
-
-  const deepLink = buildWhatsappDeepLink('+880 1700-123456', confirmedMsg);
-  assert.ok(deepLink.startsWith('https://wa.me/8801700123456?text='));
+  const sampleTickets: SupportTicket[] = [
+    {
+      id: 'TCK-1',
+      customerName: 'Tariqul Islam',
+      customerPhone: '01799112233',
+      customerEmail: 'tariqul@example.com',
+      category: 'Delivery',
+      priority: 'Medium',
+      status: 'Open',
+      subject: 'Delivery ETA',
+      message: 'When will it arrive?',
+      createdAt: '28 Nov 2026',
+      updatedAt: '28 Nov 2026',
+      replies: [],
+    },
+    {
+      id: 'TCK-2',
+      customerName: 'Nasrin Akhter',
+      customerPhone: '01819876543',
+      customerEmail: 'nasrin@example.com',
+      category: 'Payment',
+      priority: 'High',
+      status: 'Open',
+      subject: 'Payment check',
+      message: 'Please verify',
+      createdAt: '28 Nov 2026',
+      updatedAt: '28 Nov 2026',
+      replies: [],
+    },
+  ];
+  const filteredTickets = filterTicketsForCustomer(sampleTickets, step2.nextCustomer);
+  assert.deepEqual(filteredTickets.map((t) => t.id), ['TCK-1']);
 });
+
 

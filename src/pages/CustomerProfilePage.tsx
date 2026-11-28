@@ -17,7 +17,6 @@ import {
   Headphones,
   PhoneCall,
   Sparkles,
-  MessageSquare,
   Clock,
   Building,
   Truck,
@@ -27,7 +26,6 @@ import {
   KeyRound,
   BellRing,
   Send,
-  ExternalLink,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { CloudinaryImageUploader } from '../components/CloudinaryImageUploader';
@@ -93,7 +91,6 @@ export const CustomerProfilePage: React.FC = () => {
   // Settings Notifications toggles
   const [smsAlerts, setSmsAlerts] = useState(true);
   const [emailInvoices, setEmailInvoices] = useState(true);
-  const [whatsappPromos, setWhatsappPromos] = useState(false);
 
   // Direct profile save without blocking OTP hurdles
   const handleStartSave = (e: React.FormEvent) => {
@@ -678,19 +675,6 @@ export const CustomerProfilePage: React.FC = () => {
                   className="w-4 h-4 accent-[#007A3D]"
                 />
               </label>
-
-              <label className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-gray-100/70 cursor-pointer">
-                <div>
-                  <span className="font-bold text-gray-800 block">হোয়াটসঅ্যাপ স্পেশাল ডিল ও কুপন</span>
-                  <span className="text-[11px] text-gray-500">সাপ্তাহিক বাজার ছাড় ও বিশেষ উৎসবের নোটিফিকেশন</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={whatsappPromos}
-                  onChange={(e) => setWhatsappPromos(e.target.checked)}
-                  className="w-4 h-4 accent-[#007A3D]"
-                />
-              </label>
             </div>
           </div>
 
@@ -778,8 +762,8 @@ export const CustomerProfilePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Contact Methods Grid (4 Authentic Official Channels including Gmail Address) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Contact Methods Grid (3 Authentic Official Channels) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {/* Phone Hotline Card */}
             <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-2xs space-y-2">
               <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#007A3D] flex items-center justify-center">
@@ -809,24 +793,6 @@ export const CustomerProfilePage: React.FC = () => {
                 className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:underline"
               >
                 জিমেইলে লিখুন →
-              </a>
-            </div>
-
-            {/* WhatsApp Official Card */}
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-2xs space-y-2">
-              <div className="w-10 h-10 rounded-xl bg-green-50 text-green-600 flex items-center justify-center">
-                <MessageSquare className="w-5 h-5" />
-              </div>
-              <h4 className="font-bold text-xs text-gray-900">হোয়াটসঅ্যাপ সাপোর্ট</h4>
-              <p className="text-xs font-mono font-bold text-green-700">{officialContact.whatsapp}</p>
-              <p className="text-[11px] text-gray-500">ছবি ও ভিডিও পাঠিয়ে দ্রুত সমস্যা জানান</p>
-              <a
-                href={`https://wa.me/${officialContact.whatsapp.replace(/[^0-9]/g, '')}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-green-700 hover:underline"
-              >
-                মেসেজ পাঠান <ExternalLink className="w-3 h-3" />
               </a>
             </div>
 
@@ -1003,7 +969,7 @@ export const CustomerProfilePage: React.FC = () => {
                 </div>
                 <h3 className="font-bold text-xs text-gray-900">২৪/৭ ডেডিকেটেড গ্রাহক সহায়তা</h3>
                 <p className="text-xs text-gray-600 leading-relaxed">
-                  অর্ডার সংক্রান্ত যে কোনো তথ্যের জন্য হটলাইন, হোয়াটসঅ্যাপ এবং লাইভ চ্যাটে আমাদের প্রতিনিধিবৃন্দ সার্বক্ষণিক সেবা দিতে প্রস্তুত।
+                  অর্ডার সংক্রান্ত যে কোনো তথ্যের জন্য হটলাইন, ইমেইল এবং সাপোর্ট টিকেট মাধ্যমে আমাদের প্রতিনিধিবৃন্দ সার্বক্ষণিক সেবা দিতে প্রস্তুত।
                 </p>
               </div>
             </div>

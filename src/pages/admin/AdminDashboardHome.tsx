@@ -278,8 +278,8 @@ export const AdminDashboardHome: React.FC = () => {
         </div>
       </section>
 
-      {/* Tidy 3x3 Compact Grid (3 boxes per row across 3 rows max) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* Responsive Multi-Column Grid: 2 cards side by side on mobile/tablet, 3 side by side on desktop */}
+      <section className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         {dashboardCards.map((card) => {
           const Icon = card.icon;
           return (
@@ -287,25 +287,25 @@ export const AdminDashboardHome: React.FC = () => {
               key={card.id}
               type="button"
               onClick={() => setAdminTab(card.target)}
-              className="text-left p-4 rounded-2xl bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] hover:border-[#006B35] dark:hover:border-emerald-500 transition-colors cursor-pointer group flex flex-col justify-between gap-3 shadow-xs min-h-[126px]"
+              className="text-left p-3 sm:p-4 rounded-2xl bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] hover:border-[#006B35] dark:hover:border-emerald-500 transition-colors cursor-pointer group flex flex-col justify-between gap-2.5 sm:gap-3 shadow-xs min-h-[116px] sm:min-h-[126px]"
             >
-              <div className="flex items-start justify-between gap-3 w-full">
+              <div className="flex items-start justify-between gap-2 sm:gap-3 w-full">
                 <div className="min-w-0">
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block truncate">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 block truncate">
                     {card.title}
                   </span>
-                  <span className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight mt-0.5 block">
+                  <span className="text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight mt-0.5 block">
                     {card.value}
                   </span>
                 </div>
-                <div className={`p-2 rounded-xl shrink-0 ${card.iconBg}`}>
-                  <Icon className="w-4 h-4" />
+                <div className={`p-1.5 sm:p-2 rounded-xl shrink-0 ${card.iconBg}`}>
+                  <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </div>
               </div>
 
-              <div className="pt-2.5 border-t border-slate-100 dark:border-[#27392c] flex items-center justify-between gap-2 w-full text-[11px]">
-                <span className="text-slate-500 dark:text-slate-400 truncate">{card.meta}</span>
-                <span className="inline-flex items-center gap-1 font-bold text-[#006B35] dark:text-emerald-400 shrink-0 whitespace-nowrap">
+              <div className="pt-2 border-t border-slate-100 dark:border-[#27392c] flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 w-full text-[10px] sm:text-[11px]">
+                <span className="text-slate-500 dark:text-slate-400 truncate max-w-full">{card.meta}</span>
+                <span className="inline-flex items-center gap-1 font-bold text-[#006B35] dark:text-emerald-400 shrink-0 whitespace-nowrap ml-auto">
                   <span>{card.actionLabel}</span>
                   <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                 </span>

@@ -10,7 +10,6 @@ import {
   PhoneCall,
   FileQuestion,
   ShieldCheck,
-  MessageCircle,
   X,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
@@ -354,15 +353,6 @@ export const HelpCenterPage: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2 shrink-0">
-          <a
-            href={`https://wa.me/${officialContact.whatsapp.replace(/[^0-9]/g, '')}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-4 py-2.5 bg-white dark:bg-[#141f17] border border-emerald-300 dark:border-emerald-700 text-[#007A3D] dark:text-emerald-300 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            <span>{isBn ? 'হোয়াটসঅ্যাপ' : 'WhatsApp'}</span>
-          </a>
           <button
             type="button"
             onClick={() => navigateTo('customer-service')}
