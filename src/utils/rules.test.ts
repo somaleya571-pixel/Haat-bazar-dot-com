@@ -41,6 +41,12 @@ import {
   purgeProductReviews,
   recordUploadedMediaAsset,
 } from './mediaCleanup.js';
+import {
+  PRIVACY_PREFERENCES_STORAGE_KEY,
+  buildCustomerDataExportPayload,
+  loadPrivacyPreferences,
+  savePrivacyPreferences,
+} from './privacyPreferences.js';
 import { safeStorage } from './safeStorage.js';
 import type { ActivityLog, Product, ProductReview } from '../types/index.js';
 
@@ -407,4 +413,50 @@ test('mediaCleanup detects orphan URLs, deletes Cloudinary tokens + storage, and
   ];
   const purgedLogs = purgeProductActivityLogs(logs, 'prod-1', ['সরিষার তেল', 'Mustard Oil']);
   assert.deepEqual(purgedLogs.map((l) => l.id), ['log-3']);
+});
+
+test('privacyPreferences enforces essential cookies, persists toggles, and builds export payload', () => {
+  safeStorage.removeItem(PRIVACY_PREFERENCES_STORAGE_KEY);
+  const initial = loadPrivacyPreferences();
+  assert.equal(initial.essentialCookies, true);
+  assert.equal(initial.analyticsCookies, true);
+
+  const saved = savePrivacyPreferences({
+    ...initial,
+    essentialCookies: false, // Must remain true
+    marketingCookies: true,
+    saveSearchHistory: false,
+  });
+  assert.equal(saved.essentialCookies, true);
+  assert.equal(saved.marketingCookies, true);
+  assert.equal(saved.saveSearchHistory, false);
+
+  const reloaded = loadPrivacyPreferences();
+  assert.equal(reloaded.essentialCookies, true);
+  assert.equal(reloaded.marketingCookies, true);
+  assert.equal(reloaded.saveSearchHistory, false);
+
+  const exported = buildCustomerDataExportPayload({
+    customer: {
+      name: 'Test Customer',
+      phone: '01712345678',
+      email: 'test@example.com',
+      district: 'Dhaka',
+      upazila: 'Dhanmondi',
+      thana: 'Dhanmondi Thana',
+      village: 'Road 4',
+      addressDetails: 'House 10',
+    },
+    savedAddresses: [],
+    orders: [],
+    wishlistIds: ['prod-1'],
+    preferences: reloaded,
+  });
+
+  assert.equal(exported.platform, 'Haat Bazar.com');
+  assert.equal(exported.accountProfile.name, 'Test Customer');
+  assert.deepEqual(exported.wishlistProductIds, ['prod-1']);
+  assert.equal(exported.privacyPreferences.marketingCookies, true);
+
+  safeStorage.removeItem(PRIVACY_PREFERENCES_STORAGE_KEY);
 });

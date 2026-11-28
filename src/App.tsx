@@ -101,11 +101,11 @@ const MainContent: React.FC = () => {
   // When viewing Admin / Owner Portal, render full screen Admin Panel
   if (currentPage === 'admin-dashboard') {
     return (
-      <div className="min-h-screen bg-slate-50 text-[#17231B]">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0c140f] text-[#17231B] dark:text-slate-100 transition-colors">
         <AdminDashboardPage />
         {/* Interactive Toast Notifications */}
         {toastMessage && (
-          <div className="fixed top-14 left-1/2 -translate-y-1/2 -translate-x-1/2 z-50 bg-[#17231B] text-white px-4 py-2.5 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 backdrop-blur-xs animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="fixed top-14 left-1/2 -translate-y-1/2 -translate-x-1/2 z-50 bg-[#17231B] dark:bg-emerald-950 border border-emerald-800/60 text-white px-4 py-2.5 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 backdrop-blur-xs animate-in fade-in slide-in-from-top-2 duration-200">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
             <span>{toastMessage}</span>
           </div>

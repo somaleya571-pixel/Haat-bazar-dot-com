@@ -693,6 +693,33 @@ export const CustomerProfilePage: React.FC = () => {
               </label>
             </div>
           </div>
+
+          {/* Privacy Center & Data Rights Link */}
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-6 border border-gray-200 dark:border-[#27392c] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400 shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
+                  {language === 'bn' ? 'প্রাইভেসি সেটিংস ও ডাটা সুরক্ষা কেন্দ্র' : 'Privacy Settings & Data Rights'}
+                </h3>
+                <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                  {language === 'bn'
+                    ? 'কুকি নিয়ন্ত্রণ, ডাটা ডাউনলোড, সার্চ ইতিহাস মুছে ফেলা এবং নিরাপত্তা নীতিমালা পরিচালনা করুন'
+                    : 'Manage cookie consents, export your data, clear browsing history, and review policies'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigateTo('privacy-terms')}
+              className="px-4 py-2.5 bg-[#007A3D] hover:bg-[#006030] text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              <span>{language === 'bn' ? 'প্রাইভেসি সেন্টার খুলুন' : 'Open Privacy Center'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 

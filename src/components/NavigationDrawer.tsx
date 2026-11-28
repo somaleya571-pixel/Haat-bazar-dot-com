@@ -186,9 +186,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
     },
     {
       id: 'privacy-terms',
-      titleBn: 'নিরাপত্তা নীতি ও ব্যবহারের শর্তাবলী',
-      subtitleBn: 'শতভাগ নিরাপদ ও সুরক্ষিত সেবা',
-      titleEn: 'Privacy & Terms',
+      titleBn: 'প্রাইভেসি সেটিংস, নিরাপত্তা ও নীতিমালা',
+      subtitleBn: 'কুকি কন্ট্রোল, ডাটা সুরক্ষা ও ব্যবহারের শর্তাবলী',
+      titleEn: 'Privacy Settings & Terms',
       icon: <Shield className="w-4 h-4 text-white" />,
       iconBg: 'bg-gradient-to-br from-slate-600 to-gray-700',
     },

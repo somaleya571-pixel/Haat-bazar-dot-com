@@ -1,31 +1,34 @@
 import React, { useState, useMemo } from 'react';
 import {
-  TrendingUp,
   Package,
   ShoppingCart,
   Users,
-  Store,
   Clock,
   CheckCircle2,
-  AlertCircle,
-  ArrowUpRight,
-  ArrowDownRight,
+  AlertTriangle,
   Calendar,
-  Filter,
-  Sun,
-  Moon,
-  Sparkles,
   ArrowRight,
   Wallet,
-  Zap,
-  Activity,
-  Flame,
-  ShieldAlert,
   Headphones,
-  Trash2,
-  UserCheck,
+  Truck,
+  Plus,
+  Settings,
+  XCircle,
+  Tag,
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
+import { calculateEffectivePrice } from '../../utils/pricing';
+import { Order } from '../../types';
+
+function parseOrderDate(dateStr: string | undefined): Date | null {
+  if (!dateStr) return null;
+  const isoCandidate = dateStr.includes(' ') && !dateStr.includes('T')
+    ? dateStr.replace(' ', 'T')
+    : dateStr;
+  const parsed = new Date(isoCandidate);
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+  return null;
+}
 
 export const AdminDashboardHome: React.FC = () => {
   const {
@@ -36,261 +39,202 @@ export const AdminDashboardHome: React.FC = () => {
     couriers,
     tickets,
     setAdminTab,
-    theme,
-    toggleTheme,
+    language,
   } = useShop();
 
-  // Date Filter State: 'today' | '7days' | '30days' | '3months' | 'custom'
-  const [dateFilter, setDateFilter] = useState<'today' | '7days' | '30days' | '3months' | 'custom'>('30days');
-  const [customStart, setCustomStart] = useState('2026-10-01');
-  const [customEnd, setCustomEnd] = useState('2026-11-07');
+  const isBn = language === 'bn';
 
-  // Filter orders dynamically based on date filter
+  const [dateFilter, setDateFilter] = useState<'today' | '7days' | '30days' | 'all' | 'custom'>('30days');
+  const [customStart, setCustomStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [customEnd, setCustomEnd] = useState(() => new Date().toISOString().slice(0, 10));
+
   const filteredOrders = useMemo(() => {
-    switch (dateFilter) {
-      case 'today':
-        return orders.slice(0, 1);
-      case '7days':
-        return orders.slice(0, Math.max(1, Math.min(orders.length, 3)));
-      case '30days':
-        return orders;
-      case '3months':
-        return orders;
-      case 'custom':
-        return orders;
-      default:
-        return orders;
-    }
-  }, [orders, dateFilter]);
+    if (dateFilter === 'all') return orders;
 
-  // Dynamic Statistics
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
+    return orders.filter((order) => {
+      const parsed = parseOrderDate(order.date);
+      if (!parsed) {
+        return dateFilter === '30days';
+      }
+      const ts = parsed.getTime();
+      if (dateFilter === 'today') {
+        return ts >= startOfToday;
+      }
+      if (dateFilter === '7days') {
+        return ts >= now.getTime() - 7 * 24 * 60 * 60 * 1000;
+      }
+      if (dateFilter === '30days') {
+        return ts >= now.getTime() - 30 * 24 * 60 * 60 * 1000;
+      }
+      if (dateFilter === 'custom') {
+        const startTs = customStart ? new Date(`${customStart}T00:00:00`).getTime() : 0;
+        const endTs = customEnd ? new Date(`${customEnd}T23:59:59.999`).getTime() : Infinity;
+        return ts >= startTs && ts <= endTs;
+      }
+      return true;
+    });
+  }, [orders, dateFilter, customStart, customEnd]);
+
+  // Real computed metrics
   const totalOrders = filteredOrders.length;
-  const totalCustomers = customersList.length;
-  const totalSellers = sellers.length;
-  const totalProducts = products.length;
-  const totalSales = filteredOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+  const totalSales = filteredOrders
+    .filter((o) => o.status !== 'Cancelled' && o.status !== 'Refunded')
+    .reduce((sum, o) => sum + o.totalAmount, 0);
+  const avgOrderValue = totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0;
 
   const pendingOrders = filteredOrders.filter(
     (o) => o.status === 'Pending' || o.status === 'New Order' || o.status === 'Processing'
   ).length;
-
-  const cancelledOrdersCount = orders.filter((o) => o.status === 'Cancelled').length;
-  const suspendedCustomersCount = customersList.filter((c) => c.status === 'Suspended').length;
-  const openTicketsCount = tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length;
-
   const deliveredOrders = filteredOrders.filter((o) => o.status === 'Delivered').length;
   const deliverySuccessRate =
-    totalOrders > 0 ? Math.round((deliveredOrders / totalOrders) * 100) : 98;
+    totalOrders > 0 ? Math.round((deliveredOrders / totalOrders) * 100) : 100;
 
-  const todaySales =
-    orders
-      .filter((o) => o.date.includes('2026-11-07') || o.date.includes('Today') || o.date.includes('14:32'))
-      .reduce((sum, o) => sum + o.totalAmount, 0) || 2768;
+  const todaySales = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    return orders
+      .filter((o) => {
+        if (o.status === 'Cancelled' || o.status === 'Refunded') return false;
+        const parsed = parseOrderDate(o.date);
+        return parsed ? parsed.getTime() >= startOfToday : false;
+      })
+      .reduce((sum, o) => sum + o.totalAmount, 0);
+  }, [orders]);
 
-  const avgOrderValue = totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0;
+  const totalProducts = products.length;
+  const inStockCount = products.filter((p) => p.stock > 0 && p.isAvailable !== false).length;
+  const lowStockCount = products.filter((p) => p.stock <= 10).length;
+  const discountedProductsCount = products.filter((p) =>
+    calculateEffectivePrice(
+      p.regularPrice,
+      p.discountPercentage,
+      p.discountStartDate,
+      p.discountEndDate
+    ).isDiscountActive
+  ).length;
 
-  // Metric cards arranged in 2 to 3 cards per row layout with ample spacing
-  // Specifically separating 'Gross Revenue' (Card 1 in Row 1) and 'Daily Sales' (Card 4 in Row 2)
-  const metricCards = [
-    // ROW 1: Card 1 (Gross Revenue)
+  const totalCustomers = customersList.length;
+  const suspendedCustomersCount = customersList.filter((c) => c.status === 'Suspended').length;
+  const activeCustomersCount = totalCustomers - suspendedCustomersCount;
+  const totalSellers = sellers.length;
+  const activeCouriersCount = couriers.filter((c) => c.isActive).length;
+  const cancelledOrdersCount = orders.filter((o) => o.status === 'Cancelled').length;
+  const openTicketsCount = tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length;
+
+  const recentOrders = useMemo(() => filteredOrders.slice(0, 6), [filteredOrders]);
+
+  const getOrderStatusBadge = (status: Order['status']) => {
+    if (status === 'Delivered') {
+      return {
+        label: isBn ? 'ডেলিভার্ড' : 'Delivered',
+        classes: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/60',
+        Icon: CheckCircle2,
+      };
+    }
+    if (status === 'Cancelled' || status === 'Refunded') {
+      return {
+        label: status === 'Cancelled' ? (isBn ? 'বাতিল' : 'Cancelled') : (isBn ? 'রিফান্ডেড' : 'Refunded'),
+        classes: 'text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/60',
+        Icon: XCircle,
+      };
+    }
+    return {
+      label: status,
+      classes: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800/60',
+      Icon: Clock,
+    };
+  };
+
+  const kpiCards = [
     {
-      id: 'gross-revenue',
-      titleBn: 'সর্বমোট রাজস্ব বিক্রয় (Gross Revenue)',
-      titleEn: 'Gross Merchandise Value (GMV)',
+      id: 'revenue',
+      label: isBn ? 'মোট বিক্রয়' : 'Total Revenue',
       value: `৳${totalSales.toLocaleString()}`,
-      currencyBadge: '৳ BDT',
-      trend: '+18.4%',
-      isPositive: true,
-      timeframe: 'গত ৩০ দিনে মোট বিক্রয়',
+      subtext: isBn
+        ? `গড় অর্ডার: ৳${avgOrderValue.toLocaleString()}`
+        : `Avg order: ৳${avgOrderValue.toLocaleString()}`,
       icon: Wallet,
-      iconBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-      badgeBg: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300/40',
-      tabTarget: 'reports' as const,
-      highlight: true,
-      sparkline: [30, 45, 38, 55, 62, 75, 88],
+      iconClasses: 'bg-emerald-50 dark:bg-emerald-950/70 text-[#006B35] dark:text-emerald-400',
+      target: 'reports' as const,
     },
-    // ROW 1: Card 2 (Total Orders)
     {
-      id: 'total-orders',
-      titleBn: 'মোট সম্পন্ন অর্ডার (Total Orders)',
-      titleEn: 'Lifetime Platform Orders',
+      id: 'orders',
+      label: isBn ? 'মোট অর্ডার' : 'Total Orders',
       value: totalOrders.toString(),
-      currencyBadge: 'অর্ডার',
-      trend: '+9.2%',
-      isPositive: true,
-      timeframe: 'সক্রিয় ক্রেতাদের অর্ডার',
+      subtext: isBn
+        ? `${pendingOrders} অপেক্ষমাণ · ${deliveredOrders} সম্পন্ন`
+        : `${pendingOrders} pending · ${deliveredOrders} delivered`,
       icon: ShoppingCart,
-      iconBg: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-      badgeBg: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300/40',
-      tabTarget: 'orders' as const,
-      sparkline: [15, 25, 35, 30, 45, 50, 65],
+      iconClasses: 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400',
+      target: 'orders' as const,
     },
-    // ROW 1: Card 3 (Delivery Success Rate)
     {
-      id: 'delivery-rate',
-      titleBn: 'ডেলিভারি সাফল্য হার (Fulfillment)',
-      titleEn: 'Delivery Success Rate',
-      value: `${deliverySuccessRate}%`,
-      currencyBadge: 'সাফল্য',
-      trend: '+2.4%',
-      isPositive: true,
-      timeframe: `${couriers.length}টি কুরিয়ার নেটওয়ার্ক`,
-      icon: CheckCircle2,
-      iconBg: 'bg-green-500/15 text-green-600 dark:text-green-400',
-      badgeBg: 'bg-green-500/10 text-green-700 dark:text-green-300 border-green-300/40',
-      tabTarget: 'couriers' as const,
-      sparkline: [85, 88, 90, 92, 94, 96, 98],
-    },
-
-    // ROW 2: Card 4 (Daily Sales - Separated into Row 2)
-    {
-      id: 'daily-sales',
-      titleBn: 'আজকের দৈনিক বিক্রয় (Daily Sales)',
-      titleEn: "Today's Live Gross Sales",
-      value: `৳${todaySales.toLocaleString()}`,
-      currencyBadge: '৳ দৈনিক',
-      trend: '+12.6%',
-      isPositive: true,
-      timeframe: '২৪ ঘণ্টার লাইভ ট্র্যাকিং',
-      icon: TrendingUp,
-      iconBg: 'bg-teal-500/15 text-teal-600 dark:text-teal-400',
-      badgeBg: 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-300/40',
-      tabTarget: 'reports' as const,
-      highlight: true,
-      sparkline: [20, 25, 40, 35, 60, 55, 70],
-    },
-    // ROW 2: Card 5 (Pending Orders)
-    {
-      id: 'pending-orders',
-      titleBn: 'জরুরি অপেক্ষমাণ অর্ডার (Pending)',
-      titleEn: 'Pending Fulfillment',
-      value: pendingOrders.toString(),
-      currencyBadge: 'পেন্ডিং',
-      trend: pendingOrders > 0 ? 'অ্যাকশন প্রয়োজন' : 'সম্পন্ন',
-      isPositive: pendingOrders === 0,
-      timeframe: 'প্যাকিং ও কুরিয়ার হ্যান্ডওভার',
-      icon: Clock,
-      iconBg: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-      badgeBg: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300/40',
-      tabTarget: 'orders' as const,
-      sparkline: [5, 8, 4, 10, 6, 8, 3],
-    },
-    // ROW 2: Card 6 (Active Customers)
-    {
-      id: 'total-customers',
-      titleBn: 'নিবন্ধিত সক্রিয় গ্রাহক (Customers)',
-      titleEn: 'Active Registered Customers',
-      value: totalCustomers.toString(),
-      currencyBadge: 'গ্রাহক',
-      trend: '+14.1%',
-      isPositive: true,
-      timeframe: `${totalCustomers - suspendedCustomersCount} জন সক্রিয়`,
-      icon: Users,
-      iconBg: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400',
-      badgeBg: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-300/40',
-      tabTarget: 'customers' as const,
-      sparkline: [10, 18, 24, 30, 42, 48, 55],
-    },
-
-    // ROW 3: Card 7 (Products)
-    {
-      id: 'total-products',
-      titleBn: 'সক্রিয় পণ্য ক্যাটালগ (Products)',
-      titleEn: 'Live Active Catalog Items',
+      id: 'products',
+      label: isBn ? 'পণ্য ক্যাটালগ' : 'Active Catalog',
       value: totalProducts.toString(),
-      currencyBadge: 'পণ্য',
-      trend: '১০টি ক্যাটাগরি',
-      isPositive: true,
-      timeframe: 'ইন-স্টক অর্গানিক পণ্য',
+      subtext: isBn
+        ? `${inStockCount} স্টকে · ${discountedProductsCount} ছাড়ে`
+        : `${inStockCount} in stock · ${discountedProductsCount} on sale`,
       icon: Package,
-      iconBg: 'bg-emerald-500/15 text-[#006B35] dark:text-emerald-400',
-      badgeBg: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300/40',
-      tabTarget: 'products' as const,
-      sparkline: [20, 24, 28, 32, 36, 40, 44],
+      iconClasses: 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400',
+      target: 'products' as const,
     },
-    // ROW 3: Card 8 (Sellers)
     {
-      id: 'total-sellers',
-      titleBn: 'অনুমোদিত ভেন্ডর ও সেলার (Sellers)',
-      titleEn: 'Verified Merchant Network',
-      value: totalSellers.toString(),
-      currencyBadge: 'সেলার',
-      trend: '১০০% ভেরিফাইড',
-      isPositive: true,
-      timeframe: 'যাচাইকৃত দেশীয় উৎপাদক',
-      icon: Store,
-      iconBg: 'bg-purple-500/15 text-purple-600 dark:text-purple-400',
-      badgeBg: 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-300/40',
-      tabTarget: 'sellers' as const,
-      sparkline: [4, 6, 8, 10, 12, 14, 16],
-    },
-    // ROW 3: Card 9 (Average Order Value)
-    {
-      id: 'aov',
-      titleBn: 'গড় অর্ডার মূল্য (Average Order Value)',
-      titleEn: 'AOV Metric',
-      value: `৳${avgOrderValue.toLocaleString()}`,
-      currencyBadge: '৳ গড়',
-      trend: '+6.8%',
-      isPositive: true,
-      timeframe: 'প্রতি ক্রয়ে গড় খরচ',
-      icon: Activity,
-      iconBg: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
-      badgeBg: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300/40',
-      tabTarget: 'reports' as const,
-      sparkline: [40, 50, 48, 62, 58, 70, 78],
+      id: 'customers',
+      label: isBn ? 'নিবন্ধিত গ্রাহক' : 'Customers',
+      value: totalCustomers.toString(),
+      subtext: isBn
+        ? `${activeCustomersCount} সক্রিয় · ${totalSellers} সেলার`
+        : `${activeCustomersCount} active · ${totalSellers} sellers`,
+      icon: Users,
+      iconClasses: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400',
+      target: 'customers' as const,
     },
   ];
 
-  return (
-    <div className="space-y-6 pb-20 viewport-padding-safe">
-      {/* 1. ADMIN DASHBOARD HEADER */}
-      <div className="bg-white rounded-3xl p-5 sm:p-7 border border-[#E2E8F0] shadow-xs transition-all">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          {/* Brand & Overview Title */}
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-2.5 w-2.5 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-              </span>
-              <span className="text-xs font-black tracking-wider uppercase text-[#006B35]">
-                লাইভ ই-কমার্স অপারেশন সেন্টার
-              </span>
-              <span className="hidden sm:inline-block text-gray-300">•</span>
-              <span className="hidden sm:inline-block text-[11px] text-gray-500 font-mono">
-                Real-time Sync Active
-              </span>
-            </div>
+  const dateFilterOptions = [
+    { key: 'today', label: isBn ? 'আজ' : 'Today' },
+    { key: '7days', label: isBn ? '৭ দিন' : '7 Days' },
+    { key: '30days', label: isBn ? '৩০ দিন' : '30 Days' },
+    { key: 'all', label: isBn ? 'সব সময়' : 'All' },
+    { key: 'custom', label: isBn ? 'কাস্টম' : 'Custom' },
+  ] as const;
 
-            <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight mt-1">
-              হাট বাজার ড্যাশবোর্ড ওভারভিউ
+  return (
+    <div className="space-y-6 pb-16 viewport-padding-safe">
+      {/* 1. CLEAN WORKSPACE HEADER */}
+      <section className="bg-white dark:bg-[#141f17] rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-[#27392c] shadow-xs transition-colors">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+              {isBn ? 'ড্যাশবোর্ড ওভারভিউ' : 'Dashboard Overview'}
             </h1>
-            <p className="text-xs sm:text-sm text-gray-500 mt-1">
-              রিয়েল-টাইম রাজস্ব বিশ্লেষণ, অর্ডার প্রবাহ ও প্ল্যাটফর্ম মেট্রিক্স
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              {isBn
+                ? 'অর্ডার, রাজস্ব, পণ্য ক্যাটালগ ও গ্রাহক কার্যক্রমের সারসংক্ষেপ'
+                : 'Summary of orders, revenue, product catalog, and customer operations'}
             </p>
           </div>
 
-          {/* Controls: Date Filter Bar */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Dynamic Date Filter Segmented Controls */}
-            <div className="flex items-center p-1 bg-gray-100 rounded-2xl border border-gray-200 text-xs">
-              {(
-                [
-                  { key: 'today', label: 'আজকে' },
-                  { key: '7days', label: '৭ দিন' },
-                  { key: '30days', label: '৩০ দিন' },
-                  { key: '3months', label: '৩ মাস' },
-                  { key: 'custom', label: 'কাস্টম' },
-                ] as const
-              ).map((item) => (
+            {/* Segmented Date Range Filter */}
+            <div className="flex items-center p-1 bg-slate-100 dark:bg-[#1a271e] rounded-xl border border-slate-200 dark:border-[#27392c] text-xs">
+              {dateFilterOptions.map((item) => (
                 <button
                   key={item.key}
+                  type="button"
                   onClick={() => setDateFilter(item.key)}
-                  className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     dateFilter === item.key
-                      ? 'bg-white text-[#006B35] shadow-xs border border-gray-200/80'
-                      : 'text-gray-600 hover:text-gray-900'
+                      ? 'bg-white dark:bg-[#141f17] text-[#006B35] dark:text-emerald-400 shadow-2xs border border-slate-200/80 dark:border-[#2e4334]'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {item.label}
@@ -298,240 +242,381 @@ export const AdminDashboardHome: React.FC = () => {
               ))}
             </div>
 
-            {/* Bright Mode Badge */}
-            <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl border border-emerald-200 bg-emerald-50 text-[#006B35] text-xs font-bold shadow-2xs">
-              <Sun className="w-4 h-4 text-amber-500" />
-              <span>ব্রাইট মোড সক্রিয়</span>
-            </div>
+            {/* Single Primary CTA */}
+            <button
+              type="button"
+              onClick={() => setAdminTab('products')}
+              className="px-4 py-2 bg-[#006B35] hover:bg-[#005229] text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isBn ? 'নতুন পণ্য যোগ করুন' : 'Add Product'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Custom Date Inputs Drawer if 'custom' is active */}
+        {/* Custom Date Range Picker Drawer */}
         {dateFilter === 'custom' && (
-          <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-center gap-3 text-xs animate-in fade-in">
-            <Calendar className="w-4 h-4 text-[#006B35]" />
-            <span className="font-bold text-gray-700">কাস্টম তারিখ সীমা:</span>
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-[#27392c] flex flex-wrap items-center gap-3 text-xs">
+            <Calendar className="w-4 h-4 text-[#006B35] dark:text-emerald-400" />
+            <span className="font-semibold text-slate-700 dark:text-slate-300">
+              {isBn ? 'তারিখের সীমা:' : 'Date range:'}
+            </span>
             <div className="flex items-center gap-2">
               <input
                 type="date"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-300 font-mono text-gray-900"
+                className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#1a271e] border border-slate-300 dark:border-[#2e4334] font-mono text-slate-900 dark:text-slate-100"
               />
-              <span className="text-gray-400">থেকে</span>
+              <span className="text-slate-400">{isBn ? 'থেকে' : 'to'}</span>
               <input
                 type="date"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-300 font-mono text-gray-900"
+                className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#1a271e] border border-slate-300 dark:border-[#2e4334] font-mono text-slate-900 dark:text-slate-100"
               />
             </div>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* 2. ROUNDED GRID LAYOUT (Strictly 2 to 3 Cards Per Row with Ample Spacing, Separating Gross Revenue and Daily Sales) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
-        {metricCards.map((metric) => {
-          const Icon = metric.icon;
+      {/* 2. PRIMARY 4-KPI SUMMARY STRIP */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {kpiCards.map((kpi) => {
+          const Icon = kpi.icon;
           return (
-            <div
-              key={metric.id}
-              onClick={() => setAdminTab(metric.tabTarget)}
-              className={`p-6 sm:p-7 rounded-3xl border transition-all duration-200 cursor-pointer group relative overflow-hidden flex flex-col justify-between ${
-                metric.highlight
-                  ? 'bg-gradient-to-br from-white via-white to-emerald-50/70 border-emerald-300 shadow-sm hover:shadow-md hover:border-[#006B35]'
-                  : 'bg-white border-[#E2E8F0] shadow-xs hover:shadow-md hover:border-[#006B35]'
-              }`}
+            <button
+              key={kpi.id}
+              type="button"
+              onClick={() => setAdminTab(kpi.target)}
+              className="text-left p-5 rounded-2xl bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] hover:border-[#006B35] dark:hover:border-emerald-500 transition-colors cursor-pointer group flex flex-col justify-between gap-4 shadow-xs"
             >
-              <div>
-                {/* Header Row: Label & Modern Icon Badge */}
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-bold text-gray-800 block tracking-tight">
-                      {metric.titleBn}
-                    </span>
-                    <span className="text-[10px] text-gray-500 font-mono block mt-0.5">
-                      {metric.titleEn}
-                    </span>
-                  </div>
-
-                  {/* Modern Visually Appealing Icon Badge */}
-                  <div
-                    className={`p-3 rounded-2xl transition-all duration-300 group-hover:scale-110 shadow-2xs shrink-0 ${metric.iconBg.replace(/dark:[^\s]+/g, '')}`}
-                  >
-                    <Icon className="w-5 h-5" />
-                  </div>
+              <div className="flex items-start justify-between gap-3 w-full">
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
+                    {kpi.label}
+                  </span>
+                  <span className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight mt-1 block">
+                    {kpi.value}
+                  </span>
                 </div>
-
-                {/* Metric Value Row with Modern Currency/Unit Indicator */}
-                <div className="mt-4 flex items-baseline justify-between gap-2">
-                  <span className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight font-sans">
-                    {metric.value}
-                  </span>
-
-                  {/* Modern Currency / Unit Tag */}
-                  <span
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border font-mono ${metric.badgeBg.replace(/dark:[^\s]+/g, '')}`}
-                  >
-                    {metric.currencyBadge}
-                  </span>
+                <div className={`p-2.5 rounded-xl shrink-0 ${kpi.iconClasses}`}>
+                  <Icon className="w-5 h-5" />
                 </div>
               </div>
 
-              {/* Footer Row: Modern Growth Indicator & Micro Sparkline */}
-              <div className="mt-5 pt-3.5 border-t border-gray-100 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  {/* Modern Growth Indicator Badge with Visual Icons */}
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black ${
-                      metric.isPositive
-                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                        : 'bg-rose-100 text-rose-800 border border-rose-300'
-                    }`}
-                  >
-                    {metric.isPositive ? (
-                      <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                    ) : (
-                      <ArrowDownRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                    )}
-                    <span>{metric.trend}</span>
-                  </span>
-                  <span className="text-[11px] text-gray-500 truncate max-w-[120px]">
-                    {metric.timeframe}
-                  </span>
-                </div>
-
-                {/* Micro SVG Sparkline Accent */}
-                <div className="w-16 h-5 opacity-75 group-hover:opacity-100 transition-opacity">
-                  <svg viewBox="0 0 70 20" className="w-full h-full overflow-visible">
-                    <polyline
-                      fill="none"
-                      stroke={metric.isPositive ? '#006B35' : '#e11d48'}
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={metric.sparkline
-                        .map((val, idx) => `${idx * 11 + 2},${20 - (val / 100) * 16}`)
-                        .join(' ')}
-                    />
-                  </svg>
-                </div>
+              <div className="pt-3 border-t border-slate-100 dark:border-[#27392c] flex items-center justify-between gap-2 w-full text-xs">
+                <span className="text-slate-500 dark:text-slate-400 truncate">
+                  {kpi.subtext}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#006B35] dark:group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all shrink-0" />
               </div>
-            </div>
+            </button>
           );
         })}
-      </div>
+      </section>
 
-      {/* 3. QUICK DATA MANAGEMENT & OPERATIONS HUB (Sales Analysis Chart Removed As Requested) */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#E2E8F0] shadow-xs space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-100 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-[#006B35]">
-              <Zap className="w-5 h-5" />
-            </div>
+      {/* 3. BALANCED 2-COLUMN OPERATIONS WORKSPACE */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Left: Recent Orders Feed */}
+        <div className="lg:col-span-7 bg-white dark:bg-[#141f17] rounded-2xl border border-slate-200 dark:border-[#27392c] shadow-xs flex flex-col">
+          <div className="px-5 py-4 border-b border-slate-100 dark:border-[#27392c] flex items-center justify-between gap-3">
             <div>
-              <h3 className="font-bold text-base sm:text-lg text-gray-900">
-                দ্রুত ডাটা ব্যবস্থাপনা ও প্রশাসনিক কন্ট্রোল হাব (Data Management Hub)
-              </h3>
-              <p className="text-xs text-gray-500">
-                বাতিল অর্ডার পার্মানেন্ট ডিলিট, গ্রাহক একাউন্ট নিরাপত্তা ও কাস্টমার হেল্পডেস্ক রিপ্লাই হাব
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                {isBn ? 'সাম্প্রতিক অর্ডার প্রবাহ' : 'Recent Orders'}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {isBn ? 'সর্বশেষ গ্রাহক অর্ডার এবং বর্তমান অবস্থা' : 'Latest customer orders and current status'}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setAdminTab('orders')}
+              className="text-xs font-bold text-[#006B35] dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span>{isBn ? 'সব অর্ডার' : 'View All'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 self-start sm:self-auto">
-            রিয়েল-টাইম ডাটা সিঙ্ক
-          </span>
+          {recentOrders.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
+              <div className="p-3 rounded-2xl bg-slate-100 dark:bg-[#1a271e] text-slate-400">
+                <ShoppingCart className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  {isBn ? 'নির্বাচিত সময়ে কোনো অর্ডার নেই' : 'No orders in selected range'}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  {isBn
+                    ? 'কাস্টমার অর্ডার করলে এখানে স্বয়ংক্রিয়ভাবে দেখাবে।'
+                    : 'Customer orders will appear here automatically once placed.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDateFilter('all')}
+                className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2e4334] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1a271e] cursor-pointer"
+              >
+                {isBn ? 'সব অর্ডার দেখুন' : 'Show All Orders'}
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-[#27392c] flex-1">
+              {recentOrders.map((order) => {
+                const badge = getOrderStatusBadge(order.status);
+                const StatusIcon = badge.Icon;
+                const itemCount = order.items.reduce((sum, i) => sum + i.quantity, 0);
+
+                return (
+                  <button
+                    key={order.id}
+                    type="button"
+                    onClick={() => setAdminTab('orders')}
+                    className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-[#1a271e]/70 transition-colors text-left cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                          {order.id}
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                        <span className="text-slate-600 dark:text-slate-300 font-medium truncate">
+                          {order.customer.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                        <span>{itemCount} {isBn ? 'টি পণ্য' : 'items'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{order.date}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                        ৳{order.totalAmount.toLocaleString()}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${badge.classes}`}
+                      >
+                        <StatusIcon className="w-3 h-3" />
+                        <span>{badge.label}</span>
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Action Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Card A: Cancelled Orders Management */}
-          <div
-            onClick={() => setAdminTab('orders')}
-            className="p-5 rounded-2xl border border-gray-200 bg-gray-50/70 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all cursor-pointer group flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="p-2 rounded-xl bg-rose-500/10 text-rose-600">
-                  <Trash2 className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-rose-100 text-rose-700">
-                  {cancelledOrdersCount} টি বাতিল
-                </span>
-              </div>
-              <h4 className="font-bold text-sm text-gray-900 group-hover:text-[#006B35] transition-colors">
-                বাতিল অর্ডার পার্মানেন্ট ডিলিট
-              </h4>
-              <p className="text-xs text-gray-500 mt-1">
-                বাতিল হওয়া অপ্রয়োজনীয় অর্ডার ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলার পূর্ণ নিয়ন্ত্রণ
+        {/* Right: Operations Checklist & Health */}
+        <div className="lg:col-span-5 bg-white dark:bg-[#141f17] rounded-2xl border border-slate-200 dark:border-[#27392c] shadow-xs flex flex-col justify-between">
+          <div>
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-[#27392c]">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                {isBn ? 'জরুরি কার্যক্রম ও অবস্থা' : 'Action Queue & Store Health'}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {isBn ? 'দৈনিক যাচাই ও দ্রুত পদক্ষেপের তালিকা' : 'Items requiring attention across store operations'}
               </p>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-gray-200 flex items-center justify-between text-xs font-bold text-[#006B35]">
-              <span>অর্ডার ম্যানেজ করুন</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+            <div className="divide-y divide-slate-100 dark:divide-[#27392c]">
+              <button
+                type="button"
+                onClick={() => setAdminTab('orders')}
+                className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-[#1a271e]/70 transition-colors text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {isBn ? 'অপেক্ষমাণ অর্ডার' : 'Pending Orders'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {isBn ? 'প্যাকিং ও কনফার্মেশন বাকি' : 'Awaiting packing or confirmation'}
+                    </p>
+                  </div>
+                </div>
+                <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                  {pendingOrders}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAdminTab('products')}
+                className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-[#1a271e]/70 transition-colors text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0">
+                    <AlertTriangle className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {isBn ? 'কম স্টক সতর্কতা' : 'Low Stock Alerts'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {isBn ? '১০ বা তার কম স্টক আছে' : 'Products with 10 or fewer units'}
+                    </p>
+                  </div>
+                </div>
+                <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                  {lowStockCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAdminTab('support')}
+                className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-[#1a271e]/70 transition-colors text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 shrink-0">
+                    <Headphones className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {isBn ? 'সাপোর্ট ও অভিযোগ' : 'Open Support Tickets'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {isBn ? 'গ্রাহকের অপেক্ষমাণ বার্তা' : 'Customer queries awaiting reply'}
+                    </p>
+                  </div>
+                </div>
+                <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                  {openTicketsCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAdminTab('couriers')}
+                className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-[#1a271e]/70 transition-colors text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#006B35] dark:text-emerald-400 shrink-0">
+                    <Truck className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {isBn ? 'সক্রিয় কুরিয়ার নেটওয়ার্ক' : 'Active Courier Network'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {isBn ? `ডেলিভারি সাফল্য হার: ${deliverySuccessRate}%` : `Fulfillment rate: ${deliverySuccessRate}%`}
+                    </p>
+                  </div>
+                </div>
+                <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                  {activeCouriersCount}/{couriers.length}
+                </span>
+              </button>
             </div>
           </div>
 
-          {/* Card B: Customer Profile Controls */}
-          <div
-            onClick={() => setAdminTab('customers')}
-            className="p-5 rounded-2xl border border-gray-200 bg-gray-50/70 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all cursor-pointer group flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="p-2 rounded-xl bg-blue-500/10 text-blue-600">
-                  <UserCheck className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700">
-                  {customersList.length} গ্রাহক
-                </span>
-              </div>
-              <h4 className="font-bold text-sm text-gray-900 group-hover:text-[#006B35] transition-colors">
-                গ্রাহক প্রোফাইল ও স্ট্যাটাস কন্ট্রোল
-              </h4>
-              <p className="text-xs text-gray-500 mt-1">
-                সাসপেন্ড (ডিঅ্যাক্টিভ), একটিভ ও পার্মানেন্ট ডিলিট এবং স্বয়ংক্রিয় নোটিফিকেশন প্রদান
-              </p>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-gray-200 flex items-center justify-between text-xs font-bold text-[#006B35]">
-              <span>গ্রাহক ডাটাবেস দেখুন</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-            </div>
-          </div>
-
-          {/* Card C: Support Tickets & Admin Replies */}
-          <div
-            onClick={() => setAdminTab('support')}
-            className="p-5 rounded-2xl border border-gray-200 bg-gray-50/70 hover:border-emerald-500 hover:bg-emerald-50/30 transition-all cursor-pointer group flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="p-2 rounded-xl bg-amber-500/10 text-amber-600">
-                  <Headphones className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-700">
-                  {openTicketsCount} টি অভিযোগ
-                </span>
-              </div>
-              <h4 className="font-bold text-sm text-gray-900 group-hover:text-[#006B35] transition-colors">
-                কাস্টমার সাপোর্ট রিপ্লাই ও মডারেশন
-              </h4>
-              <p className="text-xs text-gray-500 mt-1">
-                গ্রাহকের সমস্যার দ্রুত রিপ্লাই দিন এবং প্রয়োজনে পরবর্তীতে অ্যাডমিন রিপ্লাই ডিলিট করার সুবিধা
-              </p>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-gray-200 flex items-center justify-between text-xs font-bold text-[#006B35]">
-              <span>হেল্পডেস্কে প্রবেশ করুন</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-            </div>
+          {/* Quiet Footer Summary Row */}
+          <div className="px-5 py-3.5 bg-slate-50 dark:bg-[#1a271e] border-t border-slate-100 dark:border-[#27392c] rounded-b-2xl flex items-center justify-between text-xs">
+            <span className="text-slate-600 dark:text-slate-300 font-medium">
+              {isBn ? 'আজকের বিক্রয়:' : "Today's sales:"}{' '}
+              <strong className="text-slate-900 dark:text-slate-100 tabular-nums">
+                ৳{todaySales.toLocaleString()}
+              </strong>
+            </span>
+            <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+              {isBn
+                ? `${suspendedCustomersCount} সাসপেন্ডেড`
+                : `${suspendedCustomersCount} suspended`}
+            </span>
           </div>
         </div>
-      </div>
+      </section>
+
+      {/* 4. QUICK MANAGEMENT SHORTCUTS */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <button
+          type="button"
+          onClick={() => setAdminTab('products')}
+          className="text-left p-4 rounded-2xl bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] hover:border-[#006B35] dark:hover:border-emerald-500 transition-colors cursor-pointer group flex items-start gap-3 shadow-xs"
+        >
+          <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#006B35] dark:text-emerald-400 shrink-0">
+            <Tag className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-[#006B35] dark:group-hover:text-emerald-400 transition-colors">
+              {isBn ? 'পণ্য ও ডিসকাউন্ট কন্ট্রোল' : 'Products & Discounts'}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              {isBn
+                ? `${discountedProductsCount}টি পণ্যে ছাড় সক্রিয় আছে`
+                : `${discountedProductsCount} items with active discount`}
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab('orders')}
+          className="text-left p-4 rounded-2xl bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] hover:border-[#006B35] dark:hover:border-emerald-500 transition-colors cursor-pointer group flex items-start gap-3 shadow-xs"
+        >
+          <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0">
+            <XCircle className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-[#006B35] dark:group-hover:text-emerald-400 transition-colors">
+              {isBn ? 'বাতিল ও অর্ডার ব্যবস্থাপনা' : 'Orders & Cancellations'}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              {isBn
+                ? `${cancelledOrdersCount}টি বাতিল অর্ডার ম্যানেজ করুন`
+                : `${cancelledOrdersCount} cancelled orders to manage`}
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab('customers')}
+          className="text-left p-4 rounded-2xl bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] hover:border-[#006B35] dark:hover:border-emerald-500 transition-colors cursor-pointer group flex items-start gap-3 shadow-xs"
+        >
+          <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 shrink-0">
+            <Users className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-[#006B35] dark:group-hover:text-emerald-400 transition-colors">
+              {isBn ? 'গ্রাহক ও অ্যাকাউন্ট নিয়ন্ত্রণ' : 'Customers & Accounts'}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              {isBn
+                ? `মোট ${totalCustomers} জন নিবন্ধিত গ্রাহক`
+                : `${totalCustomers} registered customer accounts`}
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab('settings')}
+          className="text-left p-4 rounded-2xl bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] hover:border-[#006B35] dark:hover:border-emerald-500 transition-colors cursor-pointer group flex items-start gap-3 shadow-xs"
+        >
+          <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-[#1a271e] text-slate-700 dark:text-slate-300 shrink-0">
+            <Settings className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-[#006B35] dark:group-hover:text-emerald-400 transition-colors">
+              {isBn ? 'পেমেন্ট ও স্টোর সেটিংস' : 'Payments & Settings'}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              {isBn
+                ? 'বিকাশ, নগদ, সিওডি ও ডেলিভারি চার্জ'
+                : 'bKash, Nagad, COD & delivery rules'}
+            </p>
+          </div>
+        </button>
+      </section>
     </div>
   );
 };
