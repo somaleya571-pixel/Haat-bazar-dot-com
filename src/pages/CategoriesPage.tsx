@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Sparkles, Filter, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { INITIAL_CATEGORIES } from '../data/mockData';
 import { ProductCard } from '../components/ProductCard';
+import { matchesCategoryFilter } from '../utils/productDiscovery';
 
 export const CategoriesPage: React.FC = () => {
   const { products, pageParams, navigateTo, language } = useShop();
@@ -14,11 +15,7 @@ export const CategoriesPage: React.FC = () => {
   const filteredProducts =
     activeCategory === 'all'
       ? products
-      : products.filter(
-          (p) =>
-            p.category.toLowerCase() === activeCategory.toLowerCase() ||
-            p.categoryBn === activeCategory
-        );
+      : products.filter((p) => matchesCategoryFilter(p, activeCategory));
 
   return (
     <div className="space-y-6 pb-20">
@@ -65,7 +62,7 @@ export const CategoriesPage: React.FC = () => {
 
         {INITIAL_CATEGORIES.map((cat) => {
           const isSelected = activeCategory === cat.name;
-          const count = products.filter((p) => p.category === cat.name).length;
+          const count = products.filter((p) => matchesCategoryFilter(p, cat.name)).length;
           return (
             <button
               key={cat.id}
@@ -94,7 +91,7 @@ export const CategoriesPage: React.FC = () => {
       {activeCategory === 'all' && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3">
           {INITIAL_CATEGORIES.map((cat) => {
-            const count = products.filter((p) => p.category === cat.name).length;
+            const count = products.filter((p) => matchesCategoryFilter(p, cat.name)).length;
             return (
               <div
                 key={cat.id}

@@ -58,27 +58,31 @@ class SafeStorage {
     }
   }
 
-  public setItem(key: string, value: string): void {
+  public setItem(key: string, value: string): boolean {
     // Always keep memory store updated for instant fallback
     this.memoryStore.set(key, value);
 
     if (this.isStorageAvailable) {
       try {
         window.localStorage.setItem(key, value);
+        return true;
       } catch (err) {
         // Quota exceeded for an oversized key — fall back to memoryStore for this key
         // without disabling localStorage for smaller critical keys.
         console.warn(`[SafeStorage] localStorage write skipped for "${key}":`, err);
+        return false;
       }
     }
+    return false;
   }
 
-  public setJSON<T>(key: string, value: T): void {
+  public setJSON<T>(key: string, value: T): boolean {
     try {
       const serialized = JSON.stringify(value);
-      this.setItem(key, serialized);
+      return this.setItem(key, serialized);
     } catch (err) {
       console.warn(`[SafeStorage] Failed to serialize key "${key}":`, err);
+      return false;
     }
   }
 

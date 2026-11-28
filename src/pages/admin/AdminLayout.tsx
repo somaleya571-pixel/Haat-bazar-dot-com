@@ -29,7 +29,6 @@ import {
   ChevronLeft,
   Sun,
   Moon,
-  Webhook,
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { AdminMenuTab } from '../../types';
@@ -188,15 +187,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       labelEn: 'Website Management',
       icon: Globe,
       section: 'growth',
-    },
-    {
-      id: 'webhooks',
-      labelBn: 'ওয়েববুক ও শিট সিঙ্ক',
-      labelEn: 'Webhook & Sheet Routing',
-      icon: Webhook,
-      badge: () => 'LIVE',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
-      section: 'system',
     },
 
     // 4. Assistance & Audit

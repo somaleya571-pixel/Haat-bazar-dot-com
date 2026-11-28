@@ -1,22 +1,27 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Zap,
   Flame,
   Sparkles,
   ThumbsUp,
   ArrowRight,
-  ShieldCheck,
-  Tag,
-  Truck,
   Clock,
-  Sparkle,
+  RefreshCw,
+  ShoppingBag,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { ProductCard } from '../components/ProductCard';
 import { INITIAL_CATEGORIES } from '../data/mockData';
+import {
+  buildHomepageShowcase,
+  generateDiscoverySeed,
+} from '../utils/productDiscovery';
 
 export const HomePage: React.FC = () => {
-  const { products, navigateTo, language, setSelectedCategoryFilter, websiteSettings } = useShop();
+  const { products, navigateTo, language, setSelectedCategoryFilter } = useShop();
+
+  // Fresh seed on every browser load/reload so popular & high-discount items rotate cleanly
+  const [refreshSeed, setRefreshSeed] = useState<number>(() => generateDiscoverySeed());
 
   // Flash sale countdown timer simulation (hours, minutes, seconds)
   const [timeLeft, setTimeLeft] = useState({ hours: 14, minutes: 32, seconds: 45 });
@@ -37,19 +42,17 @@ export const HomePage: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Filter products by sections
-  const flashSaleProducts = products.filter((p) => p.isFlashSale);
-  const popularProducts = products.filter((p) => p.isPopular);
-  const newArrivals = products.filter((p) => p.isNewArrival || p.stock > 100);
-  const recommendedProducts = products.filter((p) => p.isRecommended);
+  const showcase = useMemo(
+    () => buildHomepageShowcase(products, refreshSeed),
+    [products, refreshSeed]
+  );
 
   const formatTimerDigits = (num: number) => String(num).padStart(2, '0');
 
   return (
     <div className="space-y-6 pb-20">
-      {/* PRODUCT CATEGORIES GRID (Matches screenshot: 3 columns x 3 rows with watermark background) */}
+      {/* PRODUCT CATEGORIES GRID */}
       <section className="relative space-y-3 p-1">
-        {/* Subtle Watermark Logo Background from Screenshot */}
         <div
           className="absolute inset-0 pointer-events-none opacity-[0.035] bg-center bg-no-repeat bg-contain"
           style={{ backgroundImage: `url('/assets/haat_bazar_official_logo.png')` }}
@@ -59,17 +62,19 @@ export const HomePage: React.FC = () => {
         <div className="relative flex items-center justify-between">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-gray-900 tracking-tight">
-              {language === 'bn' ? 'Explore Categories' : 'Explore Categories'}
+              {language === 'bn' ? 'ক্যাটাগরি সমূহ (Explore Categories)' : 'Explore Categories'}
             </h2>
             <p className="text-[11px] sm:text-xs text-gray-500">
-              {language === 'bn' ? 'Shop by essential daily grocery departments' : 'Shop by essential daily grocery departments'}
+              {language === 'bn'
+                ? 'নিত্যপ্রয়োজনীয় পণ্যের বিভাগ অনুযায়ী বাছাই করুন'
+                : 'Shop by essential daily grocery departments'}
             </p>
           </div>
           <button
             onClick={() => navigateTo('categories')}
             className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1 cursor-pointer"
           >
-            <span>View All</span>
+            <span>{language === 'bn' ? 'সব দেখুন' : 'View All'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -93,177 +98,248 @@ export const HomePage: React.FC = () => {
                 />
               </div>
               <span className="font-medium text-[11px] sm:text-xs text-gray-800 group-hover:text-[#007A3D] transition-colors leading-tight line-clamp-2">
-                {language === 'bn' ? cat.name : cat.name}
+                {language === 'bn' ? cat.nameBn : cat.name}
               </span>
             </button>
           ))}
         </div>
       </section>
 
-      {/* FEATURED GROCERIES (Matches exact section from approved screenshot) */}
+      {/* FEATURED SPOTLIGHT (Newly Added + Rotated Popular & High-Discount) */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-gray-900 tracking-tight">
-              {language === 'bn' ? 'Featured Groceries' : 'Featured Groceries'}
+              {language === 'bn'
+                ? 'সেরা ও নতুন আকর্ষণ (Featured Groceries)'
+                : 'Featured Groceries'}
             </h2>
             <p className="text-[11px] sm:text-xs text-gray-500">
               {language === 'bn'
-                ? 'Top-rated items handpicked for quality and freshness'
-                : 'Top-rated items handpicked for quality and freshness'}
+                ? 'সদ্য যুক্ত, জনপ্রিয় এবং সর্বোচ্চ ছাড়ের বাছাইকৃত পণ্যসমূহ'
+                : 'Newly added, popular, and top-discounted items picked fresh'}
             </p>
           </div>
-          <button
-            onClick={() => navigateTo('categories')}
-            className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1 cursor-pointer"
-          >
-            <span>See more</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRefreshSeed(generateDiscoverySeed())}
+              className="text-xs font-bold text-[#007A3D] bg-emerald-50 hover:bg-emerald-100 border border-[#007A3D]/20 px-3 py-1.5 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{language === 'bn' ? 'নতুন পণ্য দেখুন' : 'Shuffle Offers'}</span>
+            </button>
+            <button
+              onClick={() => navigateTo('categories')}
+              className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span>{language === 'bn' ? 'সব দেখুন' : 'See more'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
-        {/* Real Fresh Groceries Cards Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
-          {products.slice(0, 4).map((product) => (
+          {showcase.featuredProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>
       </section>
 
-      {/* FLASH SALE WITH COUNTDOWN TIMER */}
-      <section className="bg-gradient-to-r from-amber-500/10 via-rose-500/10 to-emerald-500/10 rounded-3xl p-4 sm:p-6 border border-amber-200/80 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* FLASH SALE & TOP DISCOUNTS */}
+      {showcase.flashAndDiscountProducts.length > 0 && (
+        <section className="bg-gradient-to-r from-amber-500/10 via-rose-500/10 to-emerald-500/10 rounded-3xl p-4 sm:p-6 border border-amber-200/80 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-xs">
+                <Zap className="w-5 h-5 fill-white" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight">
+                    {language === 'bn'
+                      ? 'সর্বোচ্চ ডিসকাউন্ট ও ফ্ল্যাশ সেল'
+                      : 'Top Discounts & Flash Sale'}
+                  </h2>
+                  <span className="bg-[#e11d48] text-white text-[10px] font-black px-2 py-0.5 rounded-full animate-pulse">
+                    LIVE
+                  </span>
+                </div>
+                <p className="text-xs text-gray-600">
+                  {language === 'bn'
+                    ? 'সর্বোচ্চ ছাড়যুক্ত এবং বিশেষ অফারের সেরা পণ্যসমূহ'
+                    : 'Highest discounts available right now'}
+                </p>
+              </div>
+            </div>
+
+            {/* Countdown Clock */}
+            <div className="flex items-center gap-1.5 self-start sm:self-auto bg-white/90 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-amber-200 shadow-xs">
+              <Clock className="w-4 h-4 text-amber-600" />
+              <span className="text-xs font-semibold text-gray-700 mr-1">
+                {language === 'bn' ? 'শেষ হতে বাকি:' : 'Ends in:'}
+              </span>
+              <span className="bg-gray-900 text-white font-mono font-bold text-xs px-1.5 py-0.5 rounded">
+                {formatTimerDigits(timeLeft.hours)}
+              </span>
+              <span className="font-bold text-gray-700">:</span>
+              <span className="bg-gray-900 text-white font-mono font-bold text-xs px-1.5 py-0.5 rounded">
+                {formatTimerDigits(timeLeft.minutes)}
+              </span>
+              <span className="font-bold text-gray-700">:</span>
+              <span className="bg-rose-600 text-white font-mono font-bold text-xs px-1.5 py-0.5 rounded">
+                {formatTimerDigits(timeLeft.seconds)}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+            {showcase.flashAndDiscountProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* POPULAR PRODUCTS */}
+      {showcase.popularProducts.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-orange-100 text-orange-600">
+                <Flame className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">
+                  {language === 'bn' ? 'জনপ্রিয় পণ্য সমূহ' : 'Popular Products'}
+                </h2>
+                <p className="text-xs text-gray-500">
+                  {language === 'bn'
+                    ? 'গ্রাহকদের সবচেয়ে পছন্দের পণ্য তালিকা'
+                    : 'Customer favorites and most requested items'}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => navigateTo('search', { sort: 'rating' })}
+              className="text-xs font-bold text-[#007A3D] hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span>{language === 'bn' ? 'সব দেখুন' : 'See more'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+            {showcase.popularProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* NEW ARRIVALS */}
+      {showcase.newArrivals.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">
+                  {language === 'bn' ? 'নতুন সংগৃহীত পণ্য' : 'New Arrivals'}
+                </h2>
+                <p className="text-xs text-gray-500">
+                  {language === 'bn'
+                    ? 'সদ্য খামার ও চাষীদের থেকে আসা এবং নতুন আপলোডকৃত টাটকা আইটেম'
+                    : 'Freshly added and newly harvested items'}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => navigateTo('categories')}
+              className="text-xs font-bold text-[#007A3D] hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span>{language === 'bn' ? 'সব দেখুন' : 'See more'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+            {showcase.newArrivals.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* RECOMMENDED PRODUCTS */}
+      {showcase.recommendedProducts.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-blue-100 text-blue-600">
+                <ThumbsUp className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">
+                  {language === 'bn' ? 'সুপারিশকৃত পণ্য' : 'Recommended Products'}
+                </h2>
+                <p className="text-xs text-gray-500">
+                  {language === 'bn'
+                    ? 'আপনার স্বাস্থ্য ও পরিবারের জন্য বিশেষজ্ঞদের বাছাই'
+                    : 'Quality-verified picks for your family'}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => navigateTo('categories')}
+              className="text-xs font-bold text-[#007A3D] hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span>{language === 'bn' ? 'সব দেখুন' : 'See more'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+            {showcase.recommendedProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ALL STORE PRODUCTS CATALOG (Guarantees every uploaded product stays visible) */}
+      <section className="space-y-3 pt-2">
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-xs">
-              <Zap className="w-5 h-5 fill-white" />
+            <div className="p-1.5 rounded-lg bg-emerald-100 text-[#007A3D]">
+              <ShoppingBag className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight">
-                  {language === 'bn' ? 'ফ্ল্যাশ সেল (সীমিত সময়)' : 'Flash Sale'}
-                </h2>
-                <span className="bg-[#e11d48] text-white text-[10px] font-black px-2 py-0.5 rounded-full animate-pulse">
-                  LIVE
-                </span>
-              </div>
-              <p className="text-xs text-gray-600">
-                {language === 'bn' ? 'আজকের সেরা মূল্যে বিশেষ ছাড়' : 'Top discounts available for limited hours'}
+              <h2 className="text-lg font-bold text-gray-900">
+                {language === 'bn'
+                  ? `সকল পণ্য ক্যাটালগ (${showcase.allCatalogProducts.length})`
+                  : `All Store Products (${showcase.allCatalogProducts.length})`}
+              </h2>
+              <p className="text-xs text-gray-500">
+                {language === 'bn'
+                  ? 'স্টোরে থাকা সকল পণ্য একসাথে দেখুন'
+                  : 'Complete collection of available products'}
               </p>
             </div>
           </div>
-
-          {/* Countdown Clock */}
-          <div className="flex items-center gap-1.5 self-start sm:self-auto bg-white/90 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-amber-200 shadow-xs">
-            <Clock className="w-4 h-4 text-amber-600" />
-            <span className="text-xs font-semibold text-gray-700 mr-1">
-              {language === 'bn' ? 'শেষ হতে বাকি:' : 'Ends in:'}
-            </span>
-            <span className="bg-gray-900 text-white font-mono font-bold text-xs px-1.5 py-0.5 rounded">
-              {formatTimerDigits(timeLeft.hours)}
-            </span>
-            <span className="font-bold text-gray-700">:</span>
-            <span className="bg-gray-900 text-white font-mono font-bold text-xs px-1.5 py-0.5 rounded">
-              {formatTimerDigits(timeLeft.minutes)}
-            </span>
-            <span className="font-bold text-gray-700">:</span>
-            <span className="bg-rose-600 text-white font-mono font-bold text-xs px-1.5 py-0.5 rounded">
-              {formatTimerDigits(timeLeft.seconds)}
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
-          {flashSaleProducts.slice(0, 4).map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
-
-      {/* POPULAR PRODUCTS */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-orange-100 text-orange-600">
-              <Flame className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-gray-900">
-                {language === 'bn' ? 'জনপ্রিয় পণ্য সমূহ' : 'Popular Products'}
-              </h2>
-              <p className="text-xs text-gray-500">গ্রাহকদের সবচেয়ে পছন্দের পণ্য তালিকা</p>
-            </div>
-          </div>
           <button
-            onClick={() => navigateTo('search', { sort: 'popular' })}
-            className="text-xs font-bold text-[#007A3D] hover:underline flex items-center gap-1"
+            onClick={() => navigateTo('search')}
+            className="text-xs font-bold text-[#007A3D] hover:underline flex items-center gap-1 cursor-pointer"
           >
-            <span>{language === 'bn' ? 'সব দেখুন' : 'See more'}</span>
+            <span>{language === 'bn' ? 'ফিল্টার ও সার্চ' : 'Filter & Search'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
-          {popularProducts.slice(0, 4).map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
-
-      {/* NEW ARRIVALS */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-gray-900">
-                {language === 'bn' ? 'নতুন সংগৃহীত পণ্য' : 'New Arrivals'}
-              </h2>
-              <p className="text-xs text-gray-500">সদ্য খামার ও চাষীদের থেকে আসা টাটকা আইটেম</p>
-            </div>
-          </div>
-          <button
-            onClick={() => navigateTo('search', { sort: 'newest' })}
-            className="text-xs font-bold text-[#007A3D] hover:underline flex items-center gap-1"
-          >
-            <span>{language === 'bn' ? 'সব দেখুন' : 'See more'}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
-          {newArrivals.slice(0, 4).map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-      </section>
-
-      {/* RECOMMENDED PRODUCTS */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-blue-100 text-blue-600">
-              <ThumbsUp className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-gray-900">
-                {language === 'bn' ? 'সুপারিশকৃত পণ্য' : 'Recommended Products'}
-              </h2>
-              <p className="text-xs text-gray-500">আপনার স্বাস্থ্য ও পরিবারের জন্য বিশেষজ্ঞদের বাছাই</p>
-            </div>
-          </div>
-          <button
-            onClick={() => navigateTo('categories')}
-            className="text-xs font-bold text-[#007A3D] hover:underline flex items-center gap-1"
-          >
-            <span>{language === 'bn' ? 'সব দেখুন' : 'See more'}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
-          {recommendedProducts.slice(0, 4).map((product) => (
+          {showcase.allCatalogProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>

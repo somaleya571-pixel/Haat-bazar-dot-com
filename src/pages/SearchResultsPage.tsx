@@ -14,6 +14,7 @@ import { useShop } from '../context/ShopContext';
 import { ProductCard } from '../components/ProductCard';
 import { INITIAL_CATEGORIES } from '../data/mockData';
 import { calculateEffectivePrice } from '../utils/pricing';
+import { matchesCategoryFilter } from '../utils/productDiscovery';
 
 export const SearchResultsPage: React.FC = () => {
   const { products, searchQuery, setSearchQuery, pageParams, language } = useShop();
@@ -23,7 +24,7 @@ export const SearchResultsPage: React.FC = () => {
   const [minRating, setMinRating] = useState<number>(0);
   const [onlyDiscounted, setOnlyDiscounted] = useState<boolean>(false);
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
-  const [sortBy, setSortBy] = useState<string>('featured');
+  const [sortBy, setSortBy] = useState<string>(pageParams.sort || 'featured');
   const [maxPrice, setMaxPrice] = useState<number>(2000);
 
   // Filtered & Sorted products
@@ -40,13 +41,8 @@ export const SearchResultsPage: React.FC = () => {
         }
 
         // Category filter
-        if (selectedCategory !== 'all') {
-          if (
-            product.category.toLowerCase() !== selectedCategory.toLowerCase() &&
-            product.categoryBn !== selectedCategory
-          ) {
-            return false;
-          }
+        if (selectedCategory !== 'all' && !matchesCategoryFilter(product, selectedCategory)) {
+          return false;
         }
 
         // Price filter

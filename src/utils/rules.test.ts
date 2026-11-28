@@ -27,12 +27,11 @@ import {
   normalizeDigitsWithoutLeadingZeros,
 } from './productValidation.js';
 import {
-  isJsonContentType,
-  normalizeWebhookUrl,
-  generateManagedWebhookSecret,
-  computeHmacSha256Hex,
-  buildClientWebhookEnvelope,
-} from './webhookClient.js';
+  buildHomepageShowcase,
+  matchesCategoryFilter,
+  seededShuffle,
+} from './productDiscovery.js';
+import type { Product } from '../types/index.js';
 
 test('calculateEffectivePrice applies discount when within active dates', () => {
   const now = new Date('2026-11-06T12:00:00Z');
@@ -186,34 +185,60 @@ test('productValidation enforces Bengali/English separation, Title Case, and str
   assert.equal(normalizeDigitsWithoutLeadingZeros('150', { max: 100 }), '100');
 });
 
-test('webhookClient detects HTML SPA fallback vs JSON and builds signed Sheet 1/2 envelopes', async () => {
-  assert.equal(isJsonContentType('application/json; charset=utf-8'), true);
-  assert.equal(isJsonContentType('text/html; charset=utf-8'), false);
-  assert.equal(isJsonContentType(null), false);
-
-  assert.equal(
-    normalizeWebhookUrl('https://haatbazar.app.n8n.cloud/webhook-test/haatbazar-store-events', true),
-    'https://haatbazar.app.n8n.cloud/webhook/haatbazar-store-events'
-  );
-
-  const secret = generateManagedWebhookSecret();
-  assert.ok(secret.startsWith('hb_sec_'));
-  assert.ok(secret.length >= 40);
-
-  const hex = await computeHmacSha256Hex(secret, 'test-payload');
-  assert.match(hex, /^[0-9a-f]{64}$/);
-
-  const env = await buildClientWebhookEnvelope({
-    eventType: 'product.uploaded',
-    route: 'SHEET_1_PRODUCTS',
-    dataObj: { id: 'p-1', name: 'Organic Honey', nameBn: 'খাঁটি মধু', regularPrice: 500, discountPercentage: 10, effectivePrice: 450 },
-    webhookSecret: secret,
-    sheet1Name: 'Products',
-    sheet2Name: 'Orders',
+test('productDiscovery surfaces newest, high-discount, and popular items and rotates across refresh seeds', () => {
+  const makeProd = (overrides: Partial<Product> & { createdAt?: string }): Product & { createdAt?: string } => ({
+    id: 'p-1',
+    name: 'Test Product',
+    nameBn: 'টেস্ট পণ্য',
+    category: 'Grocery',
+    categoryBn: 'মুদি বাজার',
+    regularPrice: 200,
+    discountPercentage: 0,
+    expiryDate: '2028-01-01',
+    description: 'desc',
+    descriptionBn: 'বিবরণ',
+    stock: 20,
+    rating: 4.5,
+    reviewCount: 10,
+    image: 'https://example.com/a.jpg',
+    unit: '1 kg',
+    isAvailable: true,
+    specifications: {},
+    ...overrides,
   });
-  assert.equal(env.targetSheetNumber, 1);
-  assert.equal(env.targetSheetName, 'Products');
-  assert.equal(env.sheetRow.productId, 'p-1');
-  assert.match(env.auth.signature, /^[0-9a-f]{64}$/);
-});
 
+  const sampleProducts = [
+    makeProd({ id: 'hb-prod-1', name: 'Old Item', isPopular: true, discountPercentage: 5 }),
+    makeProd({ id: 'hb-prod-2', name: 'Popular Two', isPopular: true }),
+    makeProd({ id: 'hb-prod-3', name: 'Popular Three', isPopular: true }),
+    makeProd({ id: 'hb-prod-4', name: 'Popular Four', isPopular: true }),
+    makeProd({ id: 'hb-prod-5', name: 'Big Discount', discountPercentage: 35, isFlashSale: false }),
+    makeProd({ id: 'hb-prod-1764000000000', name: 'Brand New Admin Item', discountPercentage: 25, createdAt: '2026-11-28T04:00:00Z' }),
+    makeProd({ id: 'hb-prod-7', name: 'Normal Item', isRecommended: true }),
+  ];
+
+  const now = new Date('2026-11-28T05:00:00Z');
+  const showcaseA = buildHomepageShowcase(sampleProducts, 101, now);
+  const showcaseB = buildHomepageShowcase(sampleProducts, 99999, now);
+
+  // Newly added admin product must appear in featured, newArrivals, and allCatalogProducts
+  assert.ok(showcaseA.featuredProducts.some((p) => p.id === 'hb-prod-1764000000000'));
+  assert.equal(showcaseA.newArrivals[0].id, 'hb-prod-1764000000000');
+  assert.equal(showcaseA.allCatalogProducts.length, sampleProducts.length);
+
+  // High discount item (even without isFlashSale checked) must be surfaced at top of flashAndDiscountProducts
+  const topDiscountIds = showcaseA.flashAndDiscountProducts.slice(0, 2).map((p) => p.id);
+  assert.ok(topDiscountIds.includes('hb-prod-5'));
+  assert.ok(topDiscountIds.includes('hb-prod-1764000000000'));
+
+  // Different refresh seeds rotate popular products while keeping all popular items available
+  const orderA = seededShuffle(sampleProducts, 111, 'popular').map((p) => p.id).join(',');
+  const orderB = seededShuffle(sampleProducts, 22222, 'popular').map((p) => p.id).join(',');
+  assert.notEqual(orderA, orderB);
+  assert.equal(showcaseB.allCatalogProducts.length, sampleProducts.length);
+
+  // Category alias matching bridges Admin categories with Storefront categories
+  assert.equal(matchesCategoryFilter(makeProd({ category: 'Rice' }), 'Rice, Dal & Grains'), true);
+  assert.equal(matchesCategoryFilter(makeProd({ category: 'Spices' }), 'Spices & Masala'), true);
+  assert.equal(matchesCategoryFilter(makeProd({ category: 'Honey' }), 'Spices & Masala'), false);
+});

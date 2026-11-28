@@ -34,7 +34,6 @@ export type AdminMenuTab =
   | 'activity-logs'
   | 'settings'
   | 'website'
-  | 'webhooks'
   | 'profile';
 
 export type AdminRole = 'Super Admin' | 'Admin' | 'Sub-Admin' | 'Authorized Staff';
@@ -113,10 +112,6 @@ export interface CustomerInfo {
   totalSpent?: number;
   totalOrders?: number;
   lastOrderDate?: string;
-  // Facebook OAuth & Verification
-  facebookId?: string;
-  facebookSynced?: boolean;
-  facebookSyncedAt?: string;
   phoneVerified?: boolean;
   phoneVerifiedAt?: string;
   isManualAddress?: boolean;
