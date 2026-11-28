@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, MapPin, CheckCircle, Save, Plus, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, MapPin, CheckCircle, Save, Plus, ShieldCheck, Home } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { SearchableDropdown } from '../components/SearchableDropdown';
 import { FormFooter } from '../components/FormFooter';
@@ -95,11 +95,13 @@ export const DeliveryAddressPage: React.FC = () => {
   return (
     <div className="max-w-2xl mx-auto space-y-6 pb-32 sm:pb-16 viewport-padding-safe">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-gray-200 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => navigateTo('checkout')}
-            className="p-2 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700"
+            className="p-2 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700 cursor-pointer"
+            title={language === 'bn' ? 'চেকআউটে ফিরুন' : 'Back to Checkout'}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -114,6 +116,15 @@ export const DeliveryAddressPage: React.FC = () => {
             </p>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => navigateTo('home')}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-emerald-50 hover:border-[#007A3D] text-gray-700 hover:text-[#007A3D] text-xs font-bold transition-colors cursor-pointer shrink-0"
+        >
+          <Home className="w-3.5 h-3.5" />
+          <span>{language === 'bn' ? 'হোমে ফিরুন' : 'Home'}</span>
+        </button>
       </div>
 
       {/* Address Form Card */}

@@ -26,10 +26,18 @@ import {
   KeyRound,
   BellRing,
   Send,
+  ArrowLeft,
+  LogOut,
+  AlertTriangle,
+  Loader2,
+  Trash2,
+  Ban,
+  XCircle,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { CloudinaryImageUploader } from '../components/CloudinaryImageUploader';
 import { FormFooter } from '../components/FormFooter';
+import { isRealCustomerId } from '../utils/customerSync';
 
 type ProfileMenuTab = 'overview' | 'settings' | 'contact' | 'services';
 
@@ -45,6 +53,7 @@ export const CustomerProfilePage: React.FC = () => {
     theme,
     toggleTheme,
     officialContact,
+    logout,
   } = useShop();
 
   // Active Profile Menu Tab
@@ -52,13 +61,27 @@ export const CustomerProfilePage: React.FC = () => {
 
   // Avatar Modal State for Cloudinary
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
-  const [avatarPreview, setAvatarPreview] = useState(customer.avatar || '');
+
+  // Customer Logout / Permanent Delete Account Modal State
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleConfirmLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      setShowLogoutModal(false);
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   // Edit Profile States - Name, Phone, Gmail, and Delivery Address
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(customer.name || '');
   const [phone, setPhone] = useState(customer.phone || '');
   const [email, setEmail] = useState(customer.email || '');
+  const [division, setDivision] = useState(customer.division || '');
   const [district, setDistrict] = useState(customer.district || '');
   const [upazila, setUpazila] = useState(customer.upazila || '');
   const [thana, setThana] = useState(customer.thana || '');
@@ -70,6 +93,7 @@ export const CustomerProfilePage: React.FC = () => {
     setName(customer.name || '');
     setPhone(customer.phone || '');
     setEmail(customer.email || '');
+    setDivision(customer.division || '');
     setDistrict(customer.district || '');
     setUpazila(customer.upazila || '');
     setThana(customer.thana || '');
@@ -99,6 +123,7 @@ export const CustomerProfilePage: React.FC = () => {
       name: name.trim(),
       phone: phone.trim(),
       email: email.trim(),
+      division: division.trim(),
       district: district.trim(),
       upazila: upazila.trim(),
       thana: thana.trim(),
@@ -108,8 +133,8 @@ export const CustomerProfilePage: React.FC = () => {
     setIsEditing(false);
     showToast(
       language === 'bn'
-        ? 'প্রোফাইল তথ্য সফলভাবে সংরক্ষিত হয়েছে!'
-        : 'Profile information saved successfully!'
+        ? 'প্রোফাইল তথ্য সফলভাবে সংরক্ষিত হয়েছে এবং অ্যাডমিন প্যানেলে আপডেট হয়েছে!'
+        : 'Profile information saved and synced to Admin Panel!'
     );
   };
 
@@ -180,6 +205,58 @@ export const CustomerProfilePage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-32 sm:pb-16 viewport-padding-safe">
+      {/* Page Back Navigation Header */}
+      <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-4">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTo('home')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#141f17] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:border-[#007A3D] text-gray-700 dark:text-gray-200 text-xs font-bold transition-colors cursor-pointer"
+            title={language === 'bn' ? 'হোম পেজে ফিরে যান' : 'Back to Home'}
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{language === 'bn' ? 'হোমে ফিরুন' : 'Back to Home'}</span>
+          </button>
+          <div>
+            <h2 className="text-base sm:text-xl font-black text-gray-900 dark:text-gray-100">
+              {language === 'bn' ? 'আমার প্রোফাইল ও অ্যাকাউন্ট' : 'My Profile & Account'}
+            </h2>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              {language === 'bn'
+                ? 'তথ্য ও ছবি আপলোড করলে আপনার আইডি তৈরি হবে'
+                : 'Upload your photo and info to create your customer ID'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Account Status Alert Banner when Disabled or Cancelled by Admin */}
+      {(customer.status === 'Suspended' || customer.status === 'Cancelled') && (
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800/70 flex items-start gap-3 text-rose-800 dark:text-rose-200 text-xs shadow-xs">
+          {customer.status === 'Cancelled' ? (
+            <XCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+          ) : (
+            <Ban className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          )}
+          <div className="space-y-0.5">
+            <p className="font-bold text-sm">
+              {customer.status === 'Cancelled'
+                ? language === 'bn'
+                  ? 'আপনার অ্যাকাউন্টটি ক্যানসেল (Cancelled) করা হয়েছে'
+                  : 'Your Account Has Been Cancelled'
+                : language === 'bn'
+                  ? 'আপনার অ্যাকাউন্টটি ডিজেবল (Disabled) করা রয়েছে'
+                  : 'Your Account Is Currently Disabled'}
+            </p>
+            <p>
+              {language === 'bn'
+                ? 'অ্যাডমিন প্যানেল থেকে আপনার অ্যাকাউন্ট স্থগিত/ক্যানসেল করা হয়েছে। বর্তমানে নতুন অর্ডার প্লেস করা যাবে না। সহায়তার জন্য অফিশিয়াল সাপোর্টে যোগাযোগ করুন।'
+                : 'Your account has been restricted by the administrator and cannot place new orders. Please contact official support for assistance.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* 1. TOP PROFILE HERO CARD */}
       <div className="bg-white dark:bg-[#141f17] rounded-3xl p-5 sm:p-7 border border-gray-200/90 dark:border-gray-800 shadow-xs relative overflow-hidden">
         <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
@@ -216,6 +293,11 @@ export const CustomerProfilePage: React.FC = () => {
                 <CheckCircle className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                 গ্রাহক প্রোফাইল
               </span>
+              {isRealCustomerId(customer.id) && (
+                <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-[#007A3D] dark:text-emerald-300 px-2.5 py-0.5 rounded-full font-mono font-bold border border-emerald-200 dark:border-emerald-800/60">
+                  ID: {customer.id}
+                </span>
+              )}
             </div>
 
             <p className="text-xs text-gray-500 dark:text-gray-400 font-mono mt-0.5">
@@ -224,24 +306,56 @@ export const CustomerProfilePage: React.FC = () => {
             <p className="text-xs text-gray-500 dark:text-gray-400">
               {customer.email || 'ইমেইল ঠিকানা যুক্ত নেই'}
             </p>
-            {(customer.village || customer.thana || customer.district) && (
+            {(customer.village || customer.thana || customer.district || customer.division) && (
               <p className="text-xs text-gray-400 mt-1 flex items-center justify-center sm:justify-start gap-1">
                 <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span className="truncate">
-                  {customer.village ? `${customer.village}, ` : ''}{customer.thana ? `${customer.thana}, ` : ''}{customer.district}
+                  {[customer.village, customer.thana, customer.upazila, customer.district, customer.division]
+                    .filter(Boolean)
+                    .join(', ')}
                 </span>
               </p>
             )}
           </div>
 
           {/* Quick Actions in Hero */}
-          <div className="flex sm:flex-col gap-2 shrink-0">
+          <div className="flex flex-wrap sm:flex-col gap-2 shrink-0 justify-center">
             <button
-              onClick={() => setActiveTab('settings')}
+              type="button"
+              onClick={() => {
+                setActiveTab('settings');
+                setIsEditing(true);
+              }}
               className="px-4 py-2 border border-emerald-600/30 bg-emerald-50 dark:bg-emerald-950/40 text-[#007A3D] dark:text-emerald-300 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
             >
               <Edit2 className="w-3.5 h-3.5" />
-              <span>তথ্য পরিবর্তন</span>
+              <span>{language === 'bn' ? 'তথ্য পরিবর্তন' : 'Edit Info'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLogoutModal(true)}
+              className="px-4 py-2 border border-rose-300 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-900/50"
+              title={
+                language === 'bn'
+                  ? 'লগআউট করলে আপনার অ্যাকাউন্ট পার্মানেন্টলি ডিলিট হয়ে যাবে'
+                  : 'Logout permanently deletes your account'
+              }
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>{language === 'bn' ? 'লগআউট' : 'Logout'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLogoutModal(true)}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+              title={
+                language === 'bn'
+                  ? 'সকল সার্ভার ও ডাটাবেজ থেকে অ্যাকাউন্ট স্থায়ীভাবে ডিলিট করুন'
+                  : 'Permanently delete account from all servers'
+              }
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{language === 'bn' ? 'ডিলিট অ্যাকাউন্ট' : 'Delete Account'}</span>
             </button>
           </div>
         </div>
@@ -370,12 +484,12 @@ export const CustomerProfilePage: React.FC = () => {
 
             <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-850 border border-gray-200 dark:border-gray-800 text-xs text-gray-700 dark:text-gray-300 space-y-1">
               <p className="font-bold text-gray-900 dark:text-gray-100">
-                {customer.addressDetails || 'বিস্তারিত ঠিকানা এখনও পূরণ করা হয়নি (অর্ডার করার সময় অথবা সেটিংসে গিয়ে ঠিকানা যোগ করুন)'}
+                {customer.addressDetails || customer.manualAddress || 'বিস্তারিত ঠিকানা এখনও পূরণ করা হয়নি (অর্ডার করার সময় অথবা সেটিংসে গিয়ে ঠিকানা যোগ করুন)'}
               </p>
-              {(customer.village || customer.thana || customer.upazila || customer.district) ? (
+              {(customer.village || customer.thana || customer.upazila || customer.district || customer.division) ? (
                 <>
                   <p>গ্রাম/এলাকা: {customer.village || '-'}, থানা: {customer.thana || '-'}</p>
-                  <p>উপজেলা: {customer.upazila || '-'}, জেলা: {customer.district || '-'}</p>
+                  <p>উপজেলা: {customer.upazila || '-'}, জেলা: {customer.district || '-'}{customer.division ? `, বিভাগ: ${customer.division}` : ''}</p>
                 </>
               ) : null}
             </div>
@@ -452,7 +566,18 @@ export const CustomerProfilePage: React.FC = () => {
                     <span>ডেলিভারি ঠিকানা সেটিংস</span>
                   </h4>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs">
+                    <div className="space-y-1">
+                      <label className="font-semibold text-gray-600 dark:text-gray-300">বিভাগ (Division)</label>
+                      <input
+                        type="text"
+                        value={division}
+                        onChange={(e) => setDivision(e.target.value)}
+                        placeholder="যেমন: ঢাকা"
+                        className="w-full p-2.5 rounded-xl border border-gray-300 dark:border-gray-600 focus:border-[#007A3D] outline-hidden"
+                      />
+                    </div>
+
                     <div className="space-y-1">
                       <label className="font-semibold text-gray-600 dark:text-gray-300">জেলা (District)</label>
                       <input
@@ -516,6 +641,7 @@ export const CustomerProfilePage: React.FC = () => {
                     setName(customer.name || '');
                     setPhone(customer.phone || '');
                     setEmail(customer.email || '');
+                    setDivision(customer.division || '');
                     setDistrict(customer.district || '');
                     setUpazila(customer.upazila || '');
                     setThana(customer.thana || '');
@@ -524,14 +650,15 @@ export const CustomerProfilePage: React.FC = () => {
                     setIsEditing(false);
                   }}
                   isDirty={
-                    name !== customer.name ||
-                    phone !== customer.phone ||
-                    email !== customer.email ||
-                    district !== customer.district ||
-                    upazila !== customer.upazila ||
-                    thana !== customer.thana ||
-                    village !== customer.village ||
-                    addressDetails !== customer.addressDetails
+                    name !== (customer.name || '') ||
+                    phone !== (customer.phone || '') ||
+                    email !== (customer.email || '') ||
+                    division !== (customer.division || '') ||
+                    district !== (customer.district || '') ||
+                    upazila !== (customer.upazila || '') ||
+                    thana !== (customer.thana || '') ||
+                    village !== (customer.village || '') ||
+                    addressDetails !== (customer.addressDetails || '')
                   }
                   saveText="তথ্য সংরক্ষণ করুন (Save Profile)"
                   clearText="বাতিল করুন (Cancel)"
@@ -556,9 +683,9 @@ export const CustomerProfilePage: React.FC = () => {
 
                 <div className="p-3.5 bg-gray-50 dark:bg-gray-800/50 rounded-xl text-xs space-y-1">
                   <span className="text-gray-400 block text-[11px] font-bold">সংরক্ষিত ডেলিভারি ঠিকানা:</span>
-                  <p className="font-bold text-gray-800 dark:text-gray-100">{customer.addressDetails || 'বিস্তারিত ঠিকানা পূরণ করা হয়নি'}</p>
+                  <p className="font-bold text-gray-800 dark:text-gray-100">{customer.addressDetails || customer.manualAddress || 'বিস্তারিত ঠিকানা পূরণ করা হয়নি'}</p>
                   <p className="text-gray-600 dark:text-gray-300">
-                    গ্রাম/রোড: {customer.village || '-'}, থানা: {customer.thana || '-'}, উপজেলা: {customer.upazila || '-'}, জেলা: {customer.district || '-'}
+                    গ্রাম/রোড: {customer.village || '-'}, থানা: {customer.thana || '-'}, উপজেলা: {customer.upazila || '-'}, জেলা: {customer.district || '-'}{customer.division ? `, বিভাগ: ${customer.division}` : ''}
                   </p>
                 </div>
               </div>
@@ -703,6 +830,45 @@ export const CustomerProfilePage: React.FC = () => {
               <span>{language === 'bn' ? 'প্রাইভেসি সেন্টার খুলুন' : 'Open Privacy Center'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
+          </div>
+
+          {/* Customer Logout & Permanent Account Deletion Card */}
+          <div className="bg-rose-50/70 dark:bg-rose-950/20 rounded-3xl p-6 border border-rose-200 dark:border-rose-900/50 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-rose-900 dark:text-rose-200">
+                  {language === 'bn'
+                    ? 'লগআউট ও অ্যাকাউন্ট পার্মানেন্ট ডিলিট'
+                    : 'Logout & Permanent Account Deletion'}
+                </h3>
+                <p className="text-xs text-rose-700/90 dark:text-rose-300/80 mt-0.5">
+                  {language === 'bn'
+                    ? 'লগআউট বা ডিলিট অ্যাকাউন্টে ক্লিক করলে আপনার আপলোড করা ছবি, নাম, ঠিকানা, অর্ডার ও সম্পূর্ণ অ্যাকাউন্ট আমাদের প্রতিটি সার্ভার, ডাটাবেজ ও অ্যাডমিন প্যানেল থেকে স্থায়ীভাবে মুছে যাবে।'
+                    : 'Logging out or deleting your account permanently removes your photo, personal details, orders, and account from every server, database, and the admin panel.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setShowLogoutModal(true)}
+                className="px-4 py-2.5 border border-rose-300 dark:border-rose-800 bg-white dark:bg-rose-950/50 hover:bg-rose-100 text-rose-600 dark:text-rose-300 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{language === 'bn' ? 'লগআউট' : 'Logout'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLogoutModal(true)}
+                className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{language === 'bn' ? 'ডিলিট অ্যাকাউন্ট' : 'Delete Account'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1003,7 +1169,6 @@ export const CustomerProfilePage: React.FC = () => {
               label="সরাসরি Cloudinary অ্যাকাউন্টে আপলোড"
               currentImageUrl={customer.avatar}
               onImageUploaded={(url) => {
-                setAvatarPreview(url);
                 updateCustomerProfile({ avatar: url });
                 showToast('ক্লাউডিনারি প্রোফাইল ছবি সফলভাবে আপডেট হয়েছে!');
                 setIsAvatarModalOpen(false);
@@ -1019,6 +1184,79 @@ export const CustomerProfilePage: React.FC = () => {
                 className="px-4 py-2 border border-gray-300 dark:border-gray-700 text-xs font-bold rounded-xl text-gray-700 dark:text-gray-300 hover:bg-gray-50 cursor-pointer"
               >
                 বন্ধ করুন
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Customer Logout & Permanent Account Deletion Confirmation Modal */}
+      {showLogoutModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          onClick={() => !isLoggingOut && setShowLogoutModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-[#141f17] rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200 dark:border-gray-800 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-bold text-base text-gray-900 dark:text-gray-100">
+                  {language === 'bn'
+                    ? 'লগআউট ও অ্যাকাউন্ট পার্মানেন্ট ডিলিট'
+                    : 'Logout & Permanently Delete Account'}
+                </h3>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  {language === 'bn'
+                    ? 'প্রতিটি সার্ভার, ডাটাবেজ ও অ্যাডমিন প্যানেল থেকে চিরতরে মুছে যাবে'
+                    : 'Permanently erased from all servers, databases & admin panel'}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-800/50 text-xs text-rose-900 dark:text-rose-200 leading-relaxed space-y-1.5">
+              <p className="font-bold">
+                {language === 'bn'
+                  ? 'আপনি কি নিশ্চিত যে অ্যাকাউন্ট ডিলিট / লগআউট করতে চান?'
+                  : 'Are you sure you want to delete your account and log out?'}
+              </p>
+              <p className="text-[11px] text-rose-700 dark:text-rose-300">
+                {language === 'bn'
+                  ? 'লগআউট বা ডিলিট অ্যাকাউন্ট নিশ্চিত করলে আপনার অ্যাকাউন্ট আইডি, প্রোফাইল ছবি, নাম, ফোন, ঠিকানা, অর্ডার ও সমস্ত তথ্য প্রতিটি ডাটাবেজ ও সার্ভার থেকে অটোমেটিকলি ও স্থায়ীভাবে মুছে যাবে।'
+                  : 'Confirming will permanently delete your account ID, profile picture, personal info, orders, and all uploaded data from every database and server automatically.'}
+              </p>
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isLoggingOut}
+                onClick={() => setShowLogoutModal(false)}
+                className="w-1/2 py-2.5 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 text-xs font-bold rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {language === 'bn' ? 'বাতিল করুন' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={isLoggingOut}
+                onClick={handleConfirmLogout}
+                className="w-1/2 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-70"
+              >
+                {isLoggingOut ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{language === 'bn' ? 'মুছে ফেলা হচ্ছে...' : 'Deleting...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-4 h-4" />
+                    <span>{language === 'bn' ? 'হ্যাঁ, পার্মানেন্ট ডিলিট' : 'Yes, Delete Account'}</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

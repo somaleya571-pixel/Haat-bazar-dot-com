@@ -192,6 +192,55 @@ export function mergeRemoteCustomersWithLocal(
   return Array.from(byKey.values());
 }
 
+export function reconcileCustomersWithServer(
+  localList: StoredCustomerInfo[],
+  remoteList: StoredCustomerInfo[],
+  options: {
+    starterIds: Set<string>;
+    deletedStarterIds: string[];
+    pendingWrites?: Map<string, StoredCustomerInfo>;
+  }
+): {
+  nextList: StoredCustomerInfo[];
+  removedIds: string[];
+} {
+  const remoteIdSet = new Set(
+    remoteList.map((c) => c.id).filter((id): id is string => isRealCustomerId(id))
+  );
+  const deletedStarterSet = new Set(options.deletedStarterIds.filter(Boolean));
+  const pendingWrites = options.pendingWrites;
+  const removedIds: string[] = [];
+
+  const survivingLocal = localList.filter((c) => {
+    const id = c.id;
+    if (id && deletedStarterSet.has(id)) {
+      removedIds.push(id);
+      return false;
+    }
+    if (isRealCustomerId(id)) {
+      const isStarter = options.starterIds.has(id);
+      const isPending = Boolean(pendingWrites?.has(id));
+      if (!isStarter && !isPending && !remoteIdSet.has(id)) {
+        removedIds.push(id);
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const pendingList: StoredCustomerInfo[] = pendingWrites
+    ? Array.from(pendingWrites.values()).filter((p) => !p.id || !deletedStarterSet.has(p.id))
+    : [];
+
+  const nextList = mergeRemoteCustomersWithLocal(
+    survivingLocal,
+    [...remoteList, ...pendingList],
+    options.deletedStarterIds
+  );
+
+  return { nextList, removedIds };
+}
+
 export function filterOrdersForCustomer(
   orders: Order[],
   customer: Partial<CustomerInfo>

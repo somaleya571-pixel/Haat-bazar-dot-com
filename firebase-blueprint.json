@@ -90,10 +90,12 @@
         "phoneVerifiedAt": { "type": "string" },
         "isManualAddress": { "type": "boolean" },
         "manualAddress": { "type": "string" },
-        "status": { "type": "string" },
+        "status": { "type": "string", "description": "Active, Suspended, or Cancelled" },
         "joinedDate": { "type": "string" },
         "totalOrders": { "type": "number" },
-        "lastOrderDate": { "type": "string" }
+        "totalSpent": { "type": "number" },
+        "lastOrderDate": { "type": "string" },
+        "updatedAt": { "type": "string" }
       },
       "required": ["id", "name", "phone", "district"]
     }

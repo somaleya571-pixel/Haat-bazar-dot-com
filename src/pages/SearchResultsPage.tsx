@@ -9,6 +9,7 @@ import {
   Tag,
   DollarSign,
   Package,
+  ArrowLeft,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { ProductCard } from '../components/ProductCard';
@@ -17,7 +18,7 @@ import { calculateEffectivePrice } from '../utils/pricing';
 import { matchesCategoryFilter } from '../utils/productDiscovery';
 
 export const SearchResultsPage: React.FC = () => {
-  const { products, searchQuery, setSearchQuery, pageParams, language } = useShop();
+  const { products, searchQuery, setSearchQuery, pageParams, navigateTo, language } = useShop();
 
   const [term, setTerm] = useState<string>(pageParams.query || searchQuery || '');
   const [selectedCategory, setSelectedCategory] = useState<string>(pageParams.category || 'all');
@@ -104,15 +105,26 @@ export const SearchResultsPage: React.FC = () => {
     <div className="space-y-6 pb-20">
       {/* Header Bar */}
       <div className="bg-white rounded-2xl p-4 sm:p-6 border border-gray-200/80 shadow-xs space-y-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-gray-900">
-            {language === 'bn' ? 'সার্চ ও অ্যাডভান্সড ফিল্টার' : 'Search & Filter Products'}
-          </h1>
-          <p className="text-xs text-gray-500">
-            {language === 'bn'
-              ? 'নাম, মূল্য, ক্যাটাগরি এবং রেটিং অনুসারে পণ্য খুঁজুন'
-              : 'Find products by exact specifications, prices, discounts, and ratings'}
-          </p>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTo('home')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 bg-white hover:bg-emerald-50 hover:border-[#007A3D] text-gray-700 text-xs font-bold transition-colors cursor-pointer shrink-0"
+            aria-label="Back to Home"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{language === 'bn' ? 'হোমে ফিরুন' : 'Back to Home'}</span>
+          </button>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-black text-gray-900">
+              {language === 'bn' ? 'সার্চ ও অ্যাডভান্সড ফিল্টার' : 'Search & Filter Products'}
+            </h1>
+            <p className="text-xs text-gray-500">
+              {language === 'bn'
+                ? 'নাম, মূল্য, ক্যাটাগরি এবং রেটিং অনুসারে পণ্য খুঁজুন'
+                : 'Find products by exact specifications, prices, discounts, and ratings'}
+            </p>
+          </div>
         </div>
 
         {/* Search Input Box */}

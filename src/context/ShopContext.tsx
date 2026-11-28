@@ -74,6 +74,9 @@ import {
   deleteMediaAssetsForUrls,
   purgeProductReviews,
   purgeProductActivityLogs,
+  getCustomerUploadedMediaUrls,
+  recordCustomerUploadedMediaUrl,
+  clearCustomerUploadedMediaUrls,
 } from '../utils/mediaCleanup';
 import {
   StoredCustomerInfo,
@@ -82,6 +85,9 @@ import {
   doesCustomerMatch,
   upsertCustomerProfile,
   mergeRemoteCustomersWithLocal,
+  reconcileCustomersWithServer,
+  filterOrdersForCustomer,
+  filterTicketsForCustomer,
 } from '../utils/customerSync';
 
 
@@ -178,11 +184,12 @@ interface ShopContextType {
   customersList: CustomerInfo[];
   updateCustomerAccount: (customerId: string, updated: Partial<CustomerInfo>) => void;
   suspendCustomer: (customerId: string) => void;
+  cancelCustomer: (customerId: string) => void;
   activateCustomer: (customerId: string) => void;
-  deleteCustomer: (customerId: string) => void;
+  deleteCustomer: (customerId: string) => Promise<void>;
   isLoggedIn: boolean;
   login: (phoneOrEmail?: string) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
 
   // Sellers
   sellers: Seller[];
@@ -396,8 +403,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, 3200);
   };
 
-  // Customer Auth - Logged in by default since login options are removed
-  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(true);
+  // Customer Auth
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
+    return safeStorage.getItem('hb_logged_in') !== 'false';
+  });
 
   const login = (phoneOrEmail?: string) => {
     setIsLoggedIn(true);
@@ -416,12 +425,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }));
     }
     showToast(language === 'bn' ? 'সফলভাবে লগইন সম্পন্ন হয়েছে! প্রোফাইল তথ্য পূরণ বা আপডেট করুন।' : 'Logged in successfully! You can now update your profile.');
-  };
-
-  const logout = () => {
-    setIsLoggedIn(false);
-    safeStorage.setItem('hb_logged_in', 'false');
-    showToast(language === 'bn' ? 'আপনি সফলভাবে লগআউট করেছেন।' : 'You have logged out.');
   };
 
   // Admin Single-Session Authentication & Enforcement
@@ -1286,8 +1289,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [tickets, setTickets] = useState<SupportTicket[]>(() => {
     return safeStorage.getJSON('hb_tickets', INITIAL_SUPPORT_TICKETS);
   });
+  const ticketsRef = useRef<SupportTicket[]>(tickets);
 
   useEffect(() => {
+    ticketsRef.current = tickets;
     safeStorage.setJSON('hb_tickets', tickets);
   }, [tickets]);
 
@@ -1384,8 +1389,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(() => {
     return safeStorage.getJSON('hb_activity_logs', INITIAL_ACTIVITY_LOGS);
   });
+  const activityLogsRef = useRef<ActivityLog[]>(activityLogs);
 
   useEffect(() => {
+    activityLogsRef.current = activityLogs;
     safeStorage.setJSON('hb_activity_logs', activityLogs);
   }, [activityLogs]);
 
@@ -1589,13 +1596,23 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
-  // Customer Directory & Real-Time Firestore Sync
+  // Customer Directory & Real-Time Firestore Sync (Starter-only tombstones -> zero trace for deleted real customers)
+  const INITIAL_CUSTOMER_IDS = useRef<Set<string>>(
+    new Set(INITIAL_CUSTOMERS_LIST.map((c) => c.id).filter((id): id is string => Boolean(id)))
+  );
+  const CUSTOMER_SYNC_CHANNEL = 'hb_customer_sync';
+  const pendingCustomerWritesRef = useRef<Map<string, StoredCustomerInfo>>(new Map());
+
   const deletedCustomerIdsRef = useRef<string[]>(
-    safeStorage.getJSON<string[]>('hb_deleted_customer_ids', [])
+    safeStorage
+      .getJSON<string[]>('hb_deleted_customer_ids', [])
+      .filter((id) => INITIAL_CUSTOMER_IDS.current.has(id))
   );
 
   const [customersList, setCustomersList] = useState<CustomerInfo[]>(() => {
-    const deleted = safeStorage.getJSON<string[]>('hb_deleted_customer_ids', []);
+    const deleted = safeStorage
+      .getJSON<string[]>('hb_deleted_customer_ids', [])
+      .filter((id) => INITIAL_CUSTOMER_IDS.current.has(id));
     const stored = safeStorage.getJSON<StoredCustomerInfo[]>(
       'hb_customers_list',
       INITIAL_CUSTOMERS_LIST
@@ -1623,7 +1640,41 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     safeStorage.setJSON('hb_customer', customer);
   }, [customer]);
 
-  // Sync Firestore customers collection in real time so profile edits reflect automatically in Admin Dashboard
+  const clearActiveCustomerSessionState = () => {
+    clearCustomerUploadedMediaUrls();
+    safeStorage.removeItem('hb_my_return_ids');
+    safeStorage.removeItem('hb_my_review_ids');
+
+    const blankCustomer: CustomerInfo = { ...INITIAL_CUSTOMER };
+    customerRef.current = blankCustomer;
+    setCustomer(blankCustomer);
+    safeStorage.setJSON('hb_customer', blankCustomer);
+
+    setCart([]);
+    safeStorage.setJSON('hb_cart', []);
+    setWishlist([]);
+    safeStorage.setJSON('hb_wishlist', []);
+    setActiveCoupon(null);
+    setNotifications([]);
+    safeStorage.setJSON('hb_notifications', []);
+
+    setIsLoggedIn(false);
+    safeStorage.setItem('hb_logged_in', 'false');
+  };
+
+  const broadcastCustomerSyncEvent = (payload: Record<string, any>) => {
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel(CUSTOMER_SYNC_CHANNEL);
+        ch.postMessage(payload);
+        ch.close();
+      }
+    } catch {
+      // BroadcastChannel unsupported fallback handled by storage & Firestore listeners
+    }
+  };
+
+  // Sync Firestore customers collection in real time so profile edits & deletions reflect immediately everywhere
   useEffect(() => {
     const customersColRef = collection(db, 'customers');
     const deletedCustomersDocRef = doc(db, 'settings', 'deleted_customers');
@@ -1632,38 +1683,88 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       deletedCustomersDocRef,
       (snap) => {
         if (snap.exists() && Array.isArray(snap.data()?.ids)) {
-          const remoteDeleted: string[] = snap.data().ids.filter(Boolean);
+          const remoteStarterDeleted: string[] = snap
+            .data()
+            .ids.filter((id: string) => INITIAL_CUSTOMER_IDS.current.has(id));
           const mergedDeleted = Array.from(
-            new Set([...deletedCustomerIdsRef.current, ...remoteDeleted])
-          );
+            new Set([...deletedCustomerIdsRef.current, ...remoteStarterDeleted])
+          ).filter((id) => INITIAL_CUSTOMER_IDS.current.has(id));
           deletedCustomerIdsRef.current = mergedDeleted;
           safeStorage.setJSON('hb_deleted_customer_ids', mergedDeleted);
           setCustomersList((prev) =>
             prev.filter((c) => !c.id || !mergedDeleted.includes(c.id))
           );
+          if (customerRef.current.id && mergedDeleted.includes(customerRef.current.id)) {
+            clearActiveCustomerSessionState();
+          }
         }
       },
       () => {}
     );
 
-    const applyRemoteCustomers = (remoteDocs: StoredCustomerInfo[]) => {
-      if (remoteDocs.length === 0) return;
-      const mergedList = mergeRemoteCustomersWithLocal(
-        customersListRef.current,
-        remoteDocs,
-        deletedCustomerIdsRef.current
-      );
+    const applyRemoteCustomers = (
+      remoteDocs: StoredCustomerInfo[],
+      fromServer: boolean
+    ) => {
+      let mergedList: StoredCustomerInfo[];
+      let removedIds: string[] = [];
+
+      if (fromServer) {
+        // Clear confirmed pending writes once server reflects equal/newer timestamp
+        remoteDocs.forEach((docItem) => {
+          if (docItem.id) {
+            const pending = pendingCustomerWritesRef.current.get(docItem.id);
+            if (
+              pending &&
+              (!pending.updatedAt || !docItem.updatedAt || docItem.updatedAt >= pending.updatedAt)
+            ) {
+              pendingCustomerWritesRef.current.delete(docItem.id);
+            }
+          }
+        });
+
+        const reconciled = reconcileCustomersWithServer(
+          customersListRef.current,
+          remoteDocs,
+          {
+            starterIds: INITIAL_CUSTOMER_IDS.current,
+            deletedStarterIds: deletedCustomerIdsRef.current,
+            pendingWrites: pendingCustomerWritesRef.current,
+          }
+        );
+        mergedList = reconciled.nextList;
+        removedIds = reconciled.removedIds;
+      } else {
+        if (remoteDocs.length === 0) return;
+        mergedList = mergeRemoteCustomersWithLocal(
+          customersListRef.current,
+          remoteDocs,
+          deletedCustomerIdsRef.current
+        );
+      }
+
       customersListRef.current = mergedList;
       setCustomersList(mergedList);
       safeStorage.setJSON('hb_customers_list', mergedList);
 
-      // Keep active customer synced if updated from another tab or admin
+      // If the active logged-in customer was permanently deleted from the server by Admin or another session, wipe local session
       const active = customerRef.current;
+      if (
+        fromServer &&
+        isRealCustomerId(active.id) &&
+        !INITIAL_CUSTOMER_IDS.current.has(active.id) &&
+        removedIds.includes(active.id)
+      ) {
+        clearActiveCustomerSessionState();
+        return;
+      }
+
+      // Keep active customer synced if updated (including status Suspended/Cancelled/Active or new avatar)
       const matchingRemote = mergedList.find((c) => doesCustomerMatch(c, active));
       if (matchingRemote) {
         const remoteTs = matchingRemote.updatedAt ? Date.parse(matchingRemote.updatedAt) : 0;
         const localTs = active.updatedAt ? Date.parse(active.updatedAt) : 0;
-        if (remoteTs > localTs) {
+        if (remoteTs > localTs || (matchingRemote.status && matchingRemote.status !== active.status)) {
           const updatedActive = { ...active, ...matchingRemote };
           customerRef.current = updatedActive;
           setCustomer(updatedActive);
@@ -1679,23 +1780,118 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const data = snapDoc.data() as StoredCustomerInfo;
           remoteDocs.push({ ...data, id: data.id || snapDoc.id });
         });
-        applyRemoteCustomers(remoteDocs);
+        applyRemoteCustomers(remoteDocs, true);
       })
       .catch(() => {});
 
     const unsubCustomers = onSnapshot(
       customersColRef,
+      { includeMetadataChanges: true },
       (snapshot) => {
-        if (snapshot.empty) return;
+        const fromServer = !snapshot.metadata.fromCache;
+        if (snapshot.empty && !fromServer) return;
         const remoteDocs: StoredCustomerInfo[] = [];
         snapshot.forEach((snapDoc) => {
           const data = snapDoc.data() as StoredCustomerInfo;
           remoteDocs.push({ ...data, id: data.id || snapDoc.id });
         });
-        applyRemoteCustomers(remoteDocs);
+        applyRemoteCustomers(remoteDocs, fromServer);
       },
       () => {}
     );
+
+    let syncChannel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        syncChannel = new BroadcastChannel(CUSTOMER_SYNC_CHANNEL);
+        syncChannel.onmessage = (event) => {
+          const msg = event.data;
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'CUSTOMER_UPSERTED' && msg.record) {
+            const incoming = msg.record as StoredCustomerInfo;
+            const merged = mergeRemoteCustomersWithLocal(
+              customersListRef.current,
+              [incoming],
+              deletedCustomerIdsRef.current
+            );
+            customersListRef.current = merged;
+            setCustomersList(merged);
+            safeStorage.setJSON('hb_customers_list', merged);
+            if (doesCustomerMatch(customerRef.current, incoming)) {
+              const nextActive = { ...customerRef.current, ...incoming };
+              customerRef.current = nextActive;
+              setCustomer(nextActive);
+              safeStorage.setJSON('hb_customer', nextActive);
+            }
+          } else if (msg.type === 'CUSTOMER_PURGED') {
+            const purgedIds = new Set<string>(Array.isArray(msg.customerIds) ? msg.customerIds : []);
+            const purgedPhones = new Set<string>(Array.isArray(msg.phones) ? msg.phones : []);
+            const purgedOrderIds = new Set<string>(Array.isArray(msg.orderIds) ? msg.orderIds : []);
+            const purgedTicketIds = new Set<string>(Array.isArray(msg.ticketIds) ? msg.ticketIds : []);
+            const purgedReturnIds = new Set<string>(Array.isArray(msg.returnIds) ? msg.returnIds : []);
+            const purgedReviewIds = new Set<string>(Array.isArray(msg.reviewIds) ? msg.reviewIds : []);
+
+            purgedIds.forEach((id) => pendingCustomerWritesRef.current.delete(id));
+
+            setCustomersList((prev) => {
+              const filtered = prev.filter((c) => {
+                if (c.id && purgedIds.has(c.id)) return false;
+                const p = normalizeCustomerPhone(c.phone);
+                if (p && purgedPhones.has(p)) return false;
+                return true;
+              });
+              customersListRef.current = filtered;
+              safeStorage.setJSON('hb_customers_list', filtered);
+              return filtered;
+            });
+
+            if (purgedOrderIds.size > 0) {
+              setOrders((prev) => {
+                const filtered = prev.filter((o) => !purgedOrderIds.has(o.id));
+                ordersRef.current = filtered;
+                safeStorage.setJSON('hb_orders', filtered);
+                return filtered;
+              });
+            }
+            if (purgedTicketIds.size > 0) {
+              setTickets((prev) => {
+                const filtered = prev.filter((t) => !purgedTicketIds.has(t.id));
+                ticketsRef.current = filtered;
+                safeStorage.setJSON('hb_tickets', filtered);
+                return filtered;
+              });
+            }
+            if (purgedReturnIds.size > 0) {
+              setReturns((prev) => {
+                const filtered = prev.filter((r) => !purgedReturnIds.has(r.id));
+                returnsRef.current = filtered;
+                safeStorage.setJSON('hb_returns', filtered);
+                return filtered;
+              });
+            }
+            if (purgedReviewIds.size > 0) {
+              setReviews((prev) => {
+                const filtered = prev.filter((rev) => !purgedReviewIds.has(rev.id));
+                reviewsRef.current = filtered;
+                safeStorage.setJSON('hb_reviews', filtered);
+                return filtered;
+              });
+            }
+
+            const active = customerRef.current;
+            const activePhone = normalizeCustomerPhone(active.phone);
+            if (
+              (isRealCustomerId(active.id) && purgedIds.has(active.id)) ||
+              (activePhone && purgedPhones.has(activePhone))
+            ) {
+              clearActiveCustomerSessionState();
+            }
+          }
+        };
+      }
+    } catch {
+      // ignore BroadcastChannel failures
+    }
 
     // Also listen for localStorage updates across tabs in the same browser
     const handleCrossTabStorage = (e: StorageEvent) => {
@@ -1717,12 +1913,58 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         } catch {}
       }
+      if (e.key === 'hb_orders' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as Order[];
+          if (Array.isArray(parsed)) {
+            ordersRef.current = parsed;
+            setOrders(parsed);
+          }
+        } catch {}
+      }
+      if (e.key === 'hb_tickets' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as SupportTicket[];
+          if (Array.isArray(parsed)) {
+            ticketsRef.current = parsed;
+            setTickets(parsed);
+          }
+        } catch {}
+      }
+      if (e.key === 'hb_returns' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as ReturnRequest[];
+          if (Array.isArray(parsed)) {
+            returnsRef.current = parsed;
+            setReturns(parsed);
+          }
+        } catch {}
+      }
+      if (e.key === 'hb_reviews' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as ProductReview[];
+          if (Array.isArray(parsed)) {
+            reviewsRef.current = parsed;
+            setReviews(parsed);
+          }
+        } catch {}
+      }
+      if (e.key === 'hb_activity_logs' && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as ActivityLog[];
+          if (Array.isArray(parsed)) {
+            activityLogsRef.current = parsed;
+            setActivityLogs(parsed);
+          }
+        } catch {}
+      }
     };
     window.addEventListener('storage', handleCrossTabStorage);
 
     return () => {
       unsubDeleted();
       unsubCustomers();
+      if (syncChannel) syncChannel.close();
       window.removeEventListener('storage', handleCrossTabStorage);
     };
   }, []);
@@ -1734,7 +1976,13 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ...record,
         updatedAt: record.updatedAt || new Date().toISOString(),
       });
-      setDoc(doc(db, 'customers', record.id), cleanCust, { merge: true }).catch(() => {});
+      pendingCustomerWritesRef.current.set(record.id, cleanCust);
+      broadcastCustomerSyncEvent({ type: 'CUSTOMER_UPSERTED', record: cleanCust });
+      setDoc(doc(db, 'customers', record.id), cleanCust, { merge: true })
+        .then(() => {
+          pendingCustomerWritesRef.current.delete(record.id!);
+        })
+        .catch(() => {});
     } catch (err) {
       console.warn('Customer Firestore sync skipped:', err);
     }
@@ -1768,11 +2016,14 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast('গ্রাহক অ্যাকাউন্ট সফলভাবে আপডেট হয়েছে');
   };
 
-  const suspendCustomer = (customerId: string) => {
+  const setCustomerAccountStatus = (
+    customerId: string,
+    nextStatus: 'Active' | 'Suspended' | 'Cancelled'
+  ) => {
     const nowIso = new Date().toISOString();
     const target = customersListRef.current.find((c) => c.id === customerId);
     const nextList = customersListRef.current.map((c) =>
-      c.id === customerId ? { ...c, status: 'Suspended' as const, updatedAt: nowIso } : c
+      c.id === customerId ? { ...c, status: nextStatus, updatedAt: nowIso } : c
     );
     customersListRef.current = nextList;
     setCustomersList(nextList);
@@ -1786,103 +2037,326 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (normalizeCustomerPhone(customerRef.current.phone) &&
         normalizeCustomerPhone(customerRef.current.phone) === normalizeCustomerPhone(target?.phone))
     ) {
-      const nextActive = { ...customerRef.current, status: 'Suspended' as const, updatedAt: nowIso };
+      const nextActive = { ...customerRef.current, status: nextStatus, updatedAt: nowIso };
       customerRef.current = nextActive;
       setCustomer(nextActive);
       safeStorage.setJSON('hb_customer', nextActive);
     }
 
-    // Automated notification for account deactivation
-    const deactNotif: AppNotification = {
+    const notifCopy =
+      nextStatus === 'Suspended'
+        ? {
+            title: 'অ্যাকাউন্ট ডিজেবল নোটিফিকেশন',
+            message: 'প্রিয় গ্রাহক, আপনার অ্যাকাউন্টটি অ্যাডমিন কর্তৃক সাময়িকভাবে ডিজেবল (Disabled) করা হয়েছে।',
+            action: 'Customer Disabled',
+            toast: 'গ্রাহক অ্যাকাউন্ট ডিজেবল (Suspended) করা হয়েছে',
+          }
+        : nextStatus === 'Cancelled'
+          ? {
+              title: 'অ্যাকাউন্ট ক্যানসেল নোটিফিকেশন',
+              message: 'প্রিয় গ্রাহক, আপনার অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ক্যানসেল (Cancelled) করা হয়েছে।',
+              action: 'Customer Cancelled',
+              toast: 'গ্রাহক অ্যাকাউন্ট ক্যানসেল (Cancelled) করা হয়েছে',
+            }
+          : {
+              title: 'অ্যাকাউন্ট সক্রিয়করণ নোটিফিকেশন',
+              message: 'প্রিয় গ্রাহক, আপনার অ্যাকাউন্টটি পুনরায় সক্রিয় করা হয়েছে।',
+              action: 'Customer Activated',
+              toast: 'গ্রাহক অ্যাকাউন্ট সক্রিয় করা হয়েছে',
+            };
+
+    const statusNotif: AppNotification = {
       id: `notif-${Date.now()}`,
       type: 'account',
-      title: 'অ্যাকাউন্ট ডিঅ্যাক্টিভেশন নোটিফিকেশন',
-      message: 'প্রিয় গ্রাহক, আপনার অ্যাকাউন্টটি সাময়িকভাবে ডিঅ্যাক্টিভ করা হয়েছে।',
+      title: notifCopy.title,
+      message: notifCopy.message,
       timestamp: 'এইমাত্র',
       isRead: false,
       linkPage: 'profile',
     };
-    setNotifications((prev) => [deactNotif, ...prev]);
+    setNotifications((prev) => [statusNotif, ...prev]);
 
-    logActivity('Customer Suspended', 'Customers', `Suspended customer account ${customerId} (${target?.name || ''})`, customerId);
-    showToast('গ্রাহক অ্যাকাউন্ট সাময়িকভাবে ডিঅ্যাক্টিভ করা হয়েছে');
+    logActivity(
+      notifCopy.action,
+      'Customers',
+      `${notifCopy.action} ${customerId} (${target?.name || ''})`,
+      customerId
+    );
+    showToast(notifCopy.toast);
+  };
+
+  const suspendCustomer = (customerId: string) => {
+    setCustomerAccountStatus(customerId, 'Suspended');
+  };
+
+  const cancelCustomer = (customerId: string) => {
+    setCustomerAccountStatus(customerId, 'Cancelled');
   };
 
   const activateCustomer = (customerId: string) => {
-    const nowIso = new Date().toISOString();
-    const target = customersListRef.current.find((c) => c.id === customerId);
-    const nextList = customersListRef.current.map((c) =>
-      c.id === customerId ? { ...c, status: 'Active' as const, updatedAt: nowIso } : c
-    );
-    customersListRef.current = nextList;
-    setCustomersList(nextList);
-    safeStorage.setJSON('hb_customers_list', nextList);
-
-    const updatedTarget = nextList.find((c) => c.id === customerId);
-    if (updatedTarget) persistCustomerToFirestore(updatedTarget);
-
-    if (
-      customerRef.current.id === customerId ||
-      (normalizeCustomerPhone(customerRef.current.phone) &&
-        normalizeCustomerPhone(customerRef.current.phone) === normalizeCustomerPhone(target?.phone))
-    ) {
-      const nextActive = { ...customerRef.current, status: 'Active' as const, updatedAt: nowIso };
-      customerRef.current = nextActive;
-      setCustomer(nextActive);
-      safeStorage.setJSON('hb_customer', nextActive);
-    }
-
-    const actNotif: AppNotification = {
-      id: `notif-${Date.now()}`,
-      type: 'account',
-      title: 'অ্যাকাউন্ট সক্রিয়করণ নোটিফিকেশন',
-      message: 'প্রিয় গ্রাহক, আপনার অ্যাকাউন্টটি পুনরায় সক্রিয় করা হয়েছে।',
-      timestamp: 'এইমাত্র',
-      isRead: false,
-      linkPage: 'profile',
-    };
-    setNotifications((prev) => [actNotif, ...prev]);
-
-    logActivity('Customer Activated', 'Customers', `Activated customer account ${customerId} (${target?.name || ''})`, customerId);
-    showToast('গ্রাহক অ্যাকাউন্ট সক্রিয় করা হয়েছে');
+    setCustomerAccountStatus(customerId, 'Active');
   };
 
-  const deleteCustomer = (customerId: string) => {
-    const target = customersListRef.current.find((c) => c.id === customerId);
-    const nextList = customersListRef.current.filter((c) => c.id !== customerId);
-    customersListRef.current = nextList;
-    setCustomersList(nextList);
-    safeStorage.setJSON('hb_customers_list', nextList);
+  const purgeCustomerRecords = async (options: {
+    targetCustomers: StoredCustomerInfo[];
+    explicitCustomerIds?: string[];
+    extraMediaUrls?: string[];
+    wipeActiveSession?: boolean;
+  }) => {
+    const {
+      targetCustomers,
+      explicitCustomerIds = [],
+      extraMediaUrls = [],
+      wipeActiveSession = false,
+    } = options;
 
-    const nextDeleted = Array.from(new Set([...deletedCustomerIdsRef.current, customerId]));
-    deletedCustomerIdsRef.current = nextDeleted;
-    safeStorage.setJSON('hb_deleted_customer_ids', nextDeleted);
-    setDoc(doc(db, 'settings', 'deleted_customers'), { ids: nextDeleted }, { merge: true }).catch(() => {});
-    deleteDoc(doc(db, 'customers', customerId)).catch(() => {});
+    const customerIdsToDelete = Array.from(
+      new Set(
+        [...explicitCustomerIds, ...targetCustomers.map((c) => c.id)].filter(isRealCustomerId)
+      )
+    );
+    const idSet = new Set(customerIdsToDelete);
+    const phonesSet = new Set(
+      targetCustomers
+        .map((c) => normalizeCustomerPhone(c.phone))
+        .filter((p): p is string => Boolean(p))
+    );
+    const emailsSet = new Set(
+      targetCustomers
+        .map((c) => (c.email || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
 
-    // Automated notification for permanent deletion
-    const delNotif: AppNotification = {
-      id: `notif-${Date.now()}`,
-      type: 'account',
-      title: 'অ্যাকাউন্ট অবলুপ্তি নোটিফিকেশন',
-      message: 'প্রিয় গ্রাহক, আপনার অ্যাকাউন্টটি স্থায়ীভাবে মুছে ফেলা হয়েছে।',
-      timestamp: 'এইমাত্র',
-      isRead: false,
-      linkPage: 'home',
-    };
-    setNotifications((prev) => [delNotif, ...prev]);
-
-    if (
-      customerRef.current.id === customerId ||
+    const activeMatchesTarget =
+      wipeActiveSession ||
+      (isRealCustomerId(customerRef.current.id) && idSet.has(customerRef.current.id)) ||
       (normalizeCustomerPhone(customerRef.current.phone) &&
-        normalizeCustomerPhone(customerRef.current.phone) === normalizeCustomerPhone(target?.phone))
-    ) {
-      setIsLoggedIn(false);
-      safeStorage.setItem('hb_logged_in', 'false');
+        phonesSet.has(normalizeCustomerPhone(customerRef.current.phone))) ||
+      targetCustomers.some((tc) => doesCustomerMatch(tc, customerRef.current));
+
+    customerIdsToDelete.forEach((cid) => pendingCustomerWritesRef.current.delete(cid));
+
+    // 1. Delete ALL uploaded photos/avatars from Cloudinary & local media store
+    const mediaUrlsToDelete = Array.from(
+      new Set(
+        [
+          ...extraMediaUrls,
+          ...targetCustomers.map((c) => c.avatar),
+          ...(activeMatchesTarget ? [customerRef.current.avatar, ...getCustomerUploadedMediaUrls()] : []),
+        ].filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+      )
+    );
+    if (mediaUrlsToDelete.length > 0) {
+      await deleteMediaAssetsForUrls(mediaUrlsToDelete).catch(() => {});
     }
 
-    logActivity('Customer Deleted', 'Customers', `Permanently deleted customer account ${customerId} (${target?.name || ''})`, customerId);
-    showToast('গ্রাহক অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলা হয়েছে');
+    // 2. Remove matching customers from Admin Panel list, localStorage, and Firestore
+    const remainingCustomers = customersListRef.current.filter((c) => {
+      if (c.id && idSet.has(c.id)) return false;
+      const phone = normalizeCustomerPhone(c.phone);
+      if (phone && phonesSet.has(phone)) return false;
+      if (targetCustomers.some((tc) => doesCustomerMatch(c, tc))) return false;
+      return true;
+    });
+    customersListRef.current = remainingCustomers;
+    setCustomersList(remainingCustomers);
+    safeStorage.setJSON('hb_customers_list', remainingCustomers);
+
+    // Track ONLY starter IDs in Firestore tombstones so real deleted customers leave ZERO trace
+    const starterCustDeletes = customerIdsToDelete.filter((id) =>
+      INITIAL_CUSTOMER_IDS.current.has(id)
+    );
+    if (starterCustDeletes.length > 0) {
+      const nextStarterDeleted = Array.from(
+        new Set([...deletedCustomerIdsRef.current, ...starterCustDeletes])
+      ).filter((id) => INITIAL_CUSTOMER_IDS.current.has(id));
+      deletedCustomerIdsRef.current = nextStarterDeleted;
+      safeStorage.setJSON('hb_deleted_customer_ids', nextStarterDeleted);
+      await setDoc(doc(db, 'settings', 'deleted_customers'), {
+        ids: nextStarterDeleted,
+      }).catch(() => {});
+    }
+
+    if (customerIdsToDelete.length > 0) {
+      await Promise.all(
+        customerIdsToDelete.map((cid) =>
+          deleteDoc(doc(db, 'customers', cid)).catch((err) => {
+            console.warn('[Firestore customer delete warning]:', err);
+          })
+        )
+      );
+    }
+
+    // 3. Delete ALL orders placed by the customer(s) from Firestore & localStorage
+    const matchingOrderIds = ordersRef.current
+      .filter((ord) => {
+        const ordCustId = ord.customer?.id;
+        if (ordCustId && idSet.has(ordCustId)) return true;
+        return targetCustomers.some((tc) => filterOrdersForCustomer([ord], tc).length > 0);
+      })
+      .map((o) => o.id);
+
+    if (matchingOrderIds.length > 0) {
+      const ordSet = new Set(matchingOrderIds);
+      const remainingOrders = ordersRef.current.filter((o) => !ordSet.has(o.id));
+      ordersRef.current = remainingOrders;
+      setOrders(remainingOrders);
+      safeStorage.setJSON('hb_orders', remainingOrders);
+      matchingOrderIds.forEach((oid) => pendingOrderWritesRef.current.delete(oid));
+
+      const starterOrdDeletes = matchingOrderIds.filter((oid) =>
+        INITIAL_ORDER_IDS.current.has(oid)
+      );
+      if (starterOrdDeletes.length > 0) {
+        const nextStarterOrdDeleted = Array.from(
+          new Set([...deletedOrderIdsRef.current, ...starterOrdDeletes])
+        ).filter((id) => INITIAL_ORDER_IDS.current.has(id));
+        deletedOrderIdsRef.current = nextStarterOrdDeleted;
+        safeStorage.setJSON('hb_deleted_order_ids', nextStarterOrdDeleted);
+        await setDoc(doc(db, 'settings', 'deleted_orders'), {
+          ids: nextStarterOrdDeleted,
+        }).catch(() => {});
+      }
+
+      await Promise.all(
+        matchingOrderIds.map((oid) =>
+          deleteDoc(doc(db, 'orders', oid)).catch((err) => {
+            console.warn('[Firestore order delete warning]:', err);
+          })
+        )
+      );
+    }
+
+    // 4. Remove support tickets, returns, and reviews belonging to the customer
+    const deletedTicketIds = ticketsRef.current
+      .filter((t) => targetCustomers.some((tc) => filterTicketsForCustomer([t], tc).length > 0))
+      .map((t) => t.id);
+    if (deletedTicketIds.length > 0) {
+      const tSet = new Set(deletedTicketIds);
+      const remainingTickets = ticketsRef.current.filter((t) => !tSet.has(t.id));
+      ticketsRef.current = remainingTickets;
+      setTickets(remainingTickets);
+      safeStorage.setJSON('hb_tickets', remainingTickets);
+    }
+
+    const myReturnIds = activeMatchesTarget
+      ? safeStorage.getJSON<string[]>('hb_my_return_ids', [])
+      : [];
+    const deletedReturnIds = returnsRef.current
+      .filter(
+        (r) =>
+          myReturnIds.includes(r.id) ||
+          matchingOrderIds.includes(r.orderId) ||
+          (r.customerId && idSet.has(r.customerId))
+      )
+      .map((r) => r.id);
+    if (deletedReturnIds.length > 0) {
+      const rSet = new Set(deletedReturnIds);
+      const remainingReturns = returnsRef.current.filter((r) => !rSet.has(r.id));
+      returnsRef.current = remainingReturns;
+      setReturns(remainingReturns);
+      safeStorage.setJSON('hb_returns', remainingReturns);
+    }
+
+    const myReviewIds = activeMatchesTarget
+      ? safeStorage.getJSON<string[]>('hb_my_review_ids', [])
+      : [];
+    const deletedReviewIds = reviewsRef.current
+      .filter(
+        (rev) =>
+          myReviewIds.includes(rev.id) ||
+          (rev.customerId && idSet.has(rev.customerId))
+      )
+      .map((rev) => rev.id);
+    if (deletedReviewIds.length > 0) {
+      const revSet = new Set(deletedReviewIds);
+      const remainingReviews = reviewsRef.current.filter((rev) => !revSet.has(rev.id));
+      reviewsRef.current = remainingReviews;
+      setReviews(remainingReviews);
+      safeStorage.setJSON('hb_reviews', remainingReviews);
+    }
+
+    // 5. Purge personal traces from Admin Activity Logs
+    const recordIdsToPurge = new Set([
+      ...customerIdsToDelete,
+      ...matchingOrderIds,
+      ...deletedTicketIds,
+      ...deletedReturnIds,
+    ]);
+    const namesSet = targetCustomers
+      .map((c) => (c.name || '').trim())
+      .filter((n) => n.length >= 3);
+
+    const remainingLogs = activityLogsRef.current.filter((log) => {
+      if (log.recordId && recordIdsToPurge.has(log.recordId)) return false;
+      if (log.details) {
+        for (const cid of customerIdsToDelete) {
+          if (log.details.includes(cid)) return false;
+        }
+        for (const oid of matchingOrderIds) {
+          if (log.details.includes(oid)) return false;
+        }
+        for (const ph of phonesSet) {
+          if (ph && log.details.includes(ph)) return false;
+        }
+        for (const em of emailsSet) {
+          if (em && log.details.toLowerCase().includes(em)) return false;
+        }
+        if (
+          namesSet.some(
+            (nm) =>
+              log.details.includes(nm) &&
+              (log.module === 'Customers' ||
+                log.module === 'Orders' ||
+                log.module === 'Support' ||
+                log.module === 'Returns')
+          )
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+    if (remainingLogs.length !== activityLogsRef.current.length) {
+      activityLogsRef.current = remainingLogs;
+      setActivityLogs(remainingLogs);
+      safeStorage.setJSON('hb_activity_logs', remainingLogs);
+    }
+
+    // 6. Broadcast permanent deletion to all other open tabs
+    broadcastCustomerSyncEvent({
+      type: 'CUSTOMER_PURGED',
+      customerIds: customerIdsToDelete,
+      phones: Array.from(phonesSet),
+      orderIds: matchingOrderIds,
+      ticketIds: deletedTicketIds,
+      returnIds: deletedReturnIds,
+      reviewIds: deletedReviewIds,
+    });
+
+    // 7. Wipe local session if the active customer was deleted
+    if (activeMatchesTarget) {
+      clearActiveCustomerSessionState();
+    }
+  };
+
+  const deleteCustomer = async (customerId: string) => {
+    const target = customersListRef.current.find((c) => c.id === customerId);
+    const matchingTargets = target
+      ? customersListRef.current.filter((c) => doesCustomerMatch(c, target))
+      : [];
+    const allTargets = matchingTargets.length > 0 ? matchingTargets : target ? [target] : [];
+
+    await purgeCustomerRecords({
+      targetCustomers: allTargets,
+      explicitCustomerIds: [customerId],
+    });
+
+    showToast(
+      language === 'bn'
+        ? 'গ্রাহক অ্যাকাউন্ট ও সকল তথ্য সব ডাটাবেজ থেকে স্থায়ীভাবে মুছে ফেলা হয়েছে'
+        : 'Customer account and all associated data permanently deleted from all databases'
+    );
   };
 
 
@@ -1914,37 +2388,110 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     safeStorage.setJSON('hb_wishlist', wishlist);
   }, [wishlist]);
 
-  // Orders: Centralized Firestore Database Synchronization
-  const [orders, setOrders] = useState<Order[]>(() => {
-    return safeStorage.getJSON('hb_orders', INITIAL_ORDERS);
-  });
+  // Orders: Centralized Firestore Database Synchronization (Starter-only tombstones -> zero trace for deleted real orders)
+  const INITIAL_ORDER_IDS = useRef<Set<string>>(new Set(INITIAL_ORDERS.map((o) => o.id)));
+  const pendingOrderWritesRef = useRef<Map<string, Order>>(new Map());
 
-  // Listen to Firestore orders collection in real time
+  const deletedOrderIdsRef = useRef<string[]>(
+    safeStorage
+      .getJSON<string[]>('hb_deleted_order_ids', [])
+      .filter((id) => INITIAL_ORDER_IDS.current.has(id))
+  );
+
+  const [orders, setOrders] = useState<Order[]>(() => {
+    const deleted = safeStorage
+      .getJSON<string[]>('hb_deleted_order_ids', [])
+      .filter((id) => INITIAL_ORDER_IDS.current.has(id));
+    const stored = safeStorage.getJSON<Order[]>('hb_orders', INITIAL_ORDERS);
+    return Array.isArray(stored) ? stored.filter((o) => !deleted.includes(o.id)) : [];
+  });
+  const ordersRef = useRef<Order[]>(orders);
+
+  useEffect(() => {
+    ordersRef.current = orders;
+    safeStorage.setJSON('hb_orders', orders);
+  }, [orders]);
+
+  // Listen to Firestore orders collection & starter deleted_orders tombstone in real time
   useEffect(() => {
     const ordersColRef = collection(db, 'orders');
+    const deletedOrdersDocRef = doc(db, 'settings', 'deleted_orders');
+
+    const unsubDeletedOrders = onSnapshot(
+      deletedOrdersDocRef,
+      (snap) => {
+        if (snap.exists() && Array.isArray(snap.data()?.ids)) {
+          const remoteStarterDeleted: string[] = snap
+            .data()
+            .ids.filter((id: string) => INITIAL_ORDER_IDS.current.has(id));
+          const mergedDeleted = Array.from(
+            new Set([...deletedOrderIdsRef.current, ...remoteStarterDeleted])
+          ).filter((id) => INITIAL_ORDER_IDS.current.has(id));
+          deletedOrderIdsRef.current = mergedDeleted;
+          safeStorage.setJSON('hb_deleted_order_ids', mergedDeleted);
+          setOrders((prev) => prev.filter((o) => !mergedDeleted.includes(o.id)));
+        }
+      },
+      () => {}
+    );
+
     const unsubscribe = onSnapshot(
       ordersColRef,
+      { includeMetadataChanges: true },
       (snapshot) => {
-        if (!snapshot.empty) {
-          const loaded: Order[] = [];
-          snapshot.forEach((snapDoc) => {
-            loaded.push(snapDoc.data() as Order);
+        const fromServer = !snapshot.metadata.fromCache;
+        if (snapshot.empty && !fromServer) return;
+
+        const deletedStarterSet = new Set(deletedOrderIdsRef.current);
+        const byId = new Map<string, Order>();
+
+        if (!fromServer) {
+          ordersRef.current.forEach((o) => {
+            if (!deletedStarterSet.has(o.id)) {
+              byId.set(o.id, o);
+            }
           });
-          setOrders(loaded);
-          safeStorage.setJSON('hb_orders', loaded);
+        } else {
+          // Preserve starter orders unless explicitly deleted
+          ordersRef.current.forEach((o) => {
+            if (INITIAL_ORDER_IDS.current.has(o.id) && !deletedStarterSet.has(o.id)) {
+              byId.set(o.id, o);
+            }
+          });
         }
+
+        snapshot.forEach((snapDoc) => {
+          const ord = snapDoc.data() as Order;
+          const ordId = ord?.id || snapDoc.id;
+          if (ord && !deletedStarterSet.has(ordId)) {
+            byId.set(ordId, { ...ord, id: ordId });
+            if (fromServer && !snapDoc.metadata.hasPendingWrites) {
+              pendingOrderWritesRef.current.delete(ordId);
+            }
+          }
+        });
+
+        pendingOrderWritesRef.current.forEach((pendingOrd, id) => {
+          if (!deletedStarterSet.has(id)) {
+            byId.set(id, pendingOrd);
+          }
+        });
+
+        const nextOrders = Array.from(byId.values());
+        ordersRef.current = nextOrders;
+        setOrders(nextOrders);
+        safeStorage.setJSON('hb_orders', nextOrders);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'orders');
       }
     );
 
-    return () => unsubscribe();
+    return () => {
+      unsubDeletedOrders();
+      unsubscribe();
+    };
   }, []);
-
-  useEffect(() => {
-    safeStorage.setJSON('hb_orders', orders);
-  }, [orders]);
 
   // Customer state is initialized above alongside customersList for real-time sync
 
@@ -1952,8 +2499,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [returns, setReturns] = useState<ReturnRequest[]>(() => {
     return safeStorage.getJSON('hb_returns', INITIAL_RETURNS);
   });
+  const returnsRef = useRef<ReturnRequest[]>(returns);
 
   useEffect(() => {
+    returnsRef.current = returns;
     safeStorage.setJSON('hb_returns', returns);
   }, [returns]);
 
@@ -1969,8 +2518,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [reviews, setReviews] = useState<ProductReview[]>(() => {
     return safeStorage.getJSON('hb_reviews', INITIAL_REVIEWS);
   });
+  const reviewsRef = useRef<ProductReview[]>(reviews);
 
   useEffect(() => {
+    reviewsRef.current = reviews;
     safeStorage.setJSON('hb_reviews', reviews);
   }, [reviews]);
 
@@ -2146,8 +2697,16 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Customer Profile Update Function (automatically syncs active customer, Admin customersList, and Firestore)
+  // Customer Profile Update Function (automatically syncs active customer, Admin customersList, Settings, and Firestore)
   const updateCustomerProfile = (updated: Partial<CustomerInfo>) => {
+    const previousAvatar = customerRef.current.avatar;
+    if (updated.avatar !== undefined && updated.avatar && updated.avatar !== previousAvatar) {
+      recordCustomerUploadedMediaUrl(updated.avatar);
+      if (previousAvatar) {
+        deleteMediaAssetsForUrls([previousAvatar]).catch(() => {});
+      }
+    }
+
     const { nextCustomer, nextList } = upsertCustomerProfile(
       customersListRef.current,
       customerRef.current,
@@ -2163,22 +2722,59 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
       deletedCustomerIdsRef.current = restoredDeleted;
       safeStorage.setJSON('hb_deleted_customer_ids', restoredDeleted);
-      setDoc(
-        doc(db, 'settings', 'deleted_customers'),
-        { ids: restoredDeleted },
-        { merge: true }
-      ).catch(() => {});
+      if (restoredDeleted.length > 0) {
+        setDoc(doc(db, 'settings', 'deleted_customers'), {
+          ids: restoredDeleted,
+        }).catch(() => {});
+      } else {
+        deleteDoc(doc(db, 'settings', 'deleted_customers')).catch(() => {});
+      }
     }
 
     customerRef.current = nextCustomer;
     setCustomer(nextCustomer);
     safeStorage.setJSON('hb_customer', nextCustomer);
+    setIsLoggedIn(true);
+    safeStorage.setItem('hb_logged_in', 'true');
 
     customersListRef.current = nextList;
     setCustomersList(nextList);
     safeStorage.setJSON('hb_customers_list', nextList);
 
     persistCustomerToFirestore(nextCustomer);
+  };
+
+  // Customer Panel Logout / Delete Account: Permanently purges ALL customer info, uploaded photos, orders, tickets, reviews, returns, and admin traces from all servers & databases
+  const logout = async () => {
+    const activeCustomer = customerRef.current;
+    const hasIdentity =
+      isRealCustomerId(activeCustomer.id) ||
+      Boolean(normalizeCustomerPhone(activeCustomer.phone)) ||
+      Boolean(activeCustomer.email?.trim()) ||
+      Boolean(activeCustomer.name?.trim()) ||
+      Boolean(activeCustomer.avatar?.trim());
+
+    const matchedCustomers = hasIdentity
+      ? customersListRef.current.filter(
+          (c) =>
+            (isRealCustomerId(activeCustomer.id) && c.id === activeCustomer.id) ||
+            doesCustomerMatch(c, activeCustomer)
+        )
+      : [];
+
+    await purgeCustomerRecords({
+      targetCustomers: hasIdentity ? [activeCustomer, ...matchedCustomers] : matchedCustomers,
+      explicitCustomerIds: isRealCustomerId(activeCustomer.id) ? [activeCustomer.id] : [],
+      extraMediaUrls: getCustomerUploadedMediaUrls(),
+      wipeActiveSession: true,
+    });
+
+    navigateTo('home');
+    showToast(
+      language === 'bn'
+        ? 'লগআউট ও অ্যাকাউন্ট ডিলিট সম্পন্ন! আপনার ছবি ও সকল তথ্য সার্ভার ও অ্যাডমিন প্যানেল থেকে স্থায়ীভাবে মুছে ফেলা হয়েছে।'
+        : 'Account deleted & logged out! All uploaded photos and personal data have been permanently removed from all servers and databases.'
+    );
   };
 
   // Orders
@@ -2286,9 +2882,14 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Synchronize to Firestore
     try {
       const cleanOrder = sanitizeForFirestore(newOrder);
-      setDoc(doc(db, 'orders', newOrder.id), cleanOrder).catch((err) => {
-        console.warn('Firestore order sync offline:', err);
-      });
+      pendingOrderWritesRef.current.set(newOrder.id, cleanOrder);
+      setDoc(doc(db, 'orders', newOrder.id), cleanOrder)
+        .then(() => {
+          pendingOrderWritesRef.current.delete(newOrder.id);
+        })
+        .catch((err) => {
+          console.warn('Firestore order sync offline:', err);
+        });
     } catch (err) {
       console.warn('Firestore sync skipped for order:', err);
     }
@@ -2422,11 +3023,21 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const deleteOrder = (orderId: string) => {
+    pendingOrderWritesRef.current.delete(orderId);
     setOrders((prev) => {
       const updated = prev.filter((o) => o.id !== orderId);
+      ordersRef.current = updated;
       safeStorage.setJSON('hb_orders', updated);
       return updated;
     });
+    if (INITIAL_ORDER_IDS.current.has(orderId)) {
+      const nextDeleted = Array.from(new Set([...deletedOrderIdsRef.current, orderId])).filter((id) =>
+        INITIAL_ORDER_IDS.current.has(id)
+      );
+      deletedOrderIdsRef.current = nextDeleted;
+      safeStorage.setJSON('hb_deleted_order_ids', nextDeleted);
+      setDoc(doc(db, 'settings', 'deleted_orders'), { ids: nextDeleted }).catch(() => {});
+    }
     deleteDoc(doc(db, 'orders', orderId)).catch((err) => {
       handleFirestoreError(err, OperationType.DELETE, `orders/${orderId}`);
     });
@@ -2443,10 +3054,23 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     setOrders((prev) => {
       const remaining = prev.filter((o) => o.status !== 'Cancelled');
+      ordersRef.current = remaining;
       safeStorage.setJSON('hb_orders', remaining);
       return remaining;
     });
+    const starterCancelledIds = cancelledOrders
+      .map((o) => o.id)
+      .filter((id) => INITIAL_ORDER_IDS.current.has(id));
+    if (starterCancelledIds.length > 0) {
+      const nextDeleted = Array.from(
+        new Set([...deletedOrderIdsRef.current, ...starterCancelledIds])
+      ).filter((id) => INITIAL_ORDER_IDS.current.has(id));
+      deletedOrderIdsRef.current = nextDeleted;
+      safeStorage.setJSON('hb_deleted_order_ids', nextDeleted);
+      setDoc(doc(db, 'settings', 'deleted_orders'), { ids: nextDeleted }).catch(() => {});
+    }
     cancelledOrders.forEach((o) => {
+      pendingOrderWritesRef.current.delete(o.id);
       deleteDoc(doc(db, 'orders', o.id)).catch(() => {});
     });
     logActivity('Cancelled Orders Purged', 'Orders', `Permanently deleted ${count} cancelled orders`);
@@ -2466,71 +3090,37 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const saveVerifiedCustomerProfile = (profileData: CustomerInfo): { success: boolean; customer: CustomerInfo; message: string } => {
-    // 1. Prevent duplicate accounts: check by verified phone
-    // CRITICAL: Never merge accounts solely because their email addresses match
-    const existingIndex = customersList.findIndex(
-      (c) => Boolean(profileData.phone && c.phone === profileData.phone)
+    const { nextCustomer, nextList, resolvedId } = upsertCustomerProfile(
+      customersListRef.current,
+      customerRef.current,
+      {
+        ...profileData,
+        status: profileData.status || 'Active',
+      }
     );
 
-    let customerId = profileData.id;
-    let updatedList: CustomerInfo[];
-
-    if (existingIndex >= 0) {
-      // Secure linking to existing account, keeping historical orders
-      customerId = customersList[existingIndex].id || `cust-${Date.now()}`;
-      const mergedCustomer: CustomerInfo = {
-        ...customersList[existingIndex],
-        ...profileData,
-        id: customerId,
-        status: customersList[existingIndex].status || 'Active',
-      };
-      updatedList = customersList.map((c, idx) => (idx === existingIndex ? mergedCustomer : c));
-      profileData = mergedCustomer;
-    } else {
-      // New unique customer record
-      if (!customerId) {
-        customerId = `cust-${Date.now()}`;
-      }
-      const newCustomer: CustomerInfo = {
-        ...profileData,
-        id: customerId,
-        joinedDate: profileData.joinedDate || new Date().toISOString().split('T')[0],
-        status: 'Active',
-      };
-      updatedList = [newCustomer, ...customersList];
-      profileData = newCustomer;
+    if (nextCustomer.avatar) {
+      recordCustomerUploadedMediaUrl(nextCustomer.avatar);
     }
 
-    setCustomersList(updatedList);
-    safeStorage.setJSON('hb_customers_list', updatedList);
+    customersListRef.current = nextList;
+    setCustomersList(nextList);
+    safeStorage.setJSON('hb_customers_list', nextList);
 
-    setCustomer(profileData);
-    safeStorage.setJSON('hb_customer', profileData);
+    customerRef.current = nextCustomer;
+    setCustomer(nextCustomer);
+    safeStorage.setJSON('hb_customer', nextCustomer);
     setIsLoggedIn(true);
     safeStorage.setItem('hb_logged_in', 'true');
 
-    // Save to Firestore customers/{customerId}
-    if (customerId) {
-      try {
-        const cleanCustomerData = sanitizeForFirestore({
-          ...profileData,
-          updatedAt: new Date().toISOString(),
-        });
+    persistCustomerToFirestore(nextCustomer);
 
-        setDoc(doc(db, 'customers', customerId), cleanCustomerData, { merge: true }).catch((err) => {
-          console.warn('Firestore customer sync offline/pending:', err);
-        });
-      } catch (err) {
-        console.warn('Customer Firestore sync skipped:', err);
-      }
-    }
-
-    logActivity('Customer Profile Saved', 'Customers', `Verified profile saved: ${profileData.name} (${profileData.phone})`, customerId);
+    logActivity('Customer Profile Saved', 'Customers', `Verified profile saved: ${nextCustomer.name} (${nextCustomer.phone})`, resolvedId);
     showToast(language === 'bn' ? 'গ্রাহক তথ্য সফলভাবে সংরক্ষিত ও ডাটাবেজে যুক্ত হয়েছে!' : 'Customer profile saved and verified!');
 
     return {
       success: true,
-      customer: profileData,
+      customer: nextCustomer,
       message: 'Profile verified and saved successfully',
     };
   };
@@ -2544,16 +3134,20 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       id: returnId,
       requestDate: nowStr,
       status: 'Pending Review',
+      customerId: isRealCustomerId(customerRef.current.id) ? customerRef.current.id : undefined,
     };
     setReturns((prev) => [newReq, ...prev]);
+    const myRetIds = safeStorage.getJSON<string[]>('hb_my_return_ids', []);
+    safeStorage.setJSON('hb_my_return_ids', [...myRetIds, returnId]);
     logActivity('Return Requested', 'Returns', `Return requested for order ${data.orderId} (৳${data.amount})`, returnId);
     showToast(language === 'bn' ? 'রিটার্ন আবেদন সফলভাবে দাখিল হয়েছে' : 'Return request submitted');
   };
 
   // Reviews
   const submitReview = (productId: string, rating: number, comment: string, reviewerName: string) => {
+    const revId = `rev-${Date.now()}`;
     const newReview: ProductReview = {
-      id: `rev-${Date.now()}`,
+      id: revId,
       productId,
       customerName: reviewerName,
       rating,
@@ -2561,8 +3155,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       comment,
       isVerifiedPurchase: true,
       status: 'Approved',
+      customerId: isRealCustomerId(customerRef.current.id) ? customerRef.current.id : undefined,
     };
     setReviews((prev) => [newReview, ...prev]);
+    const myRevIds = safeStorage.getJSON<string[]>('hb_my_review_ids', []);
+    safeStorage.setJSON('hb_my_review_ids', [...myRevIds, revId]);
     showToast(language === 'bn' ? 'রিভিউ প্রদানের জন্য ধন্যবাদ!' : 'Thank you for your verified review!');
   };
 
@@ -2636,6 +3233,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         customersList,
         updateCustomerAccount,
         suspendCustomer,
+        cancelCustomer,
         activateCustomer,
         deleteCustomer,
         isLoggedIn,

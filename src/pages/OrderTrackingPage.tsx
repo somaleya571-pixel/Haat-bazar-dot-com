@@ -9,6 +9,7 @@ import {
   Package,
   Search,
   ExternalLink,
+  Home,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { ORDER_TRACKING_STAGES, ORDER_TRACKING_STAGES_BN } from '../utils/order';
@@ -35,11 +36,13 @@ export const OrderTrackingPage: React.FC = () => {
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-20">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-gray-200 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => navigateTo('my-orders')}
-            className="p-2 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700"
+            className="p-2 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700 cursor-pointer"
+            title={language === 'bn' ? 'অর্ডার তালিকায় ফিরুন' : 'Back to My Orders'}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -55,13 +58,24 @@ export const OrderTrackingPage: React.FC = () => {
           </div>
         </div>
 
-        <a
-          href={`tel:${officialContact.hotline.replace(/\s+/g, '')}`}
-          className="text-xs font-bold text-white bg-[#007A3D] px-3.5 py-2 rounded-xl hover:bg-[#006030] shadow-xs transition-colors flex items-center gap-1.5"
-        >
-          <PhoneCall className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">রাইডার সহায়তা ({officialContact.hotline})</span>
-        </a>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigateTo('home')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 bg-white hover:bg-emerald-50 hover:border-[#007A3D] text-gray-700 hover:text-[#007A3D] text-xs font-bold transition-colors cursor-pointer"
+          >
+            <Home className="w-3.5 h-3.5" />
+            <span>{language === 'bn' ? 'হোমে ফিরুন' : 'Home'}</span>
+          </button>
+
+          <a
+            href={`tel:${officialContact.hotline.replace(/\s+/g, '')}`}
+            className="text-xs font-bold text-white bg-[#007A3D] px-3.5 py-2 rounded-xl hover:bg-[#006030] shadow-xs transition-colors flex items-center gap-1.5"
+          >
+            <PhoneCall className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">রাইডার সহায়তা ({officialContact.hotline})</span>
+          </a>
+        </div>
       </div>
 
       {/* Search Order Bar */}

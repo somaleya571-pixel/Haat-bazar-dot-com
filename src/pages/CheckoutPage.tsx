@@ -10,6 +10,7 @@ import {
   Phone,
   User,
   AlertCircle,
+  Home,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { SearchableDropdown } from '../components/SearchableDropdown';
@@ -141,8 +142,24 @@ export const CheckoutPage: React.FC = () => {
     }
   };
 
+  const isAccountRestricted =
+    customer.status === 'Suspended' || customer.status === 'Cancelled';
+
   const handleSubmitOrder = (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (isAccountRestricted) {
+      showToast(
+        customer.status === 'Cancelled'
+          ? language === 'bn'
+            ? 'আপনার অ্যাকাউন্টটি ক্যানসেল করা হয়েছে। অর্ডার করা সম্ভব নয়।'
+            : 'Your account is cancelled and cannot place orders.'
+          : language === 'bn'
+            ? 'আপনার অ্যাকাউন্টটি ডিজেবল করা হয়েছে। অর্ডার করা সম্ভব নয়।'
+            : 'Your account is disabled and cannot place orders.'
+      );
+      return;
+    }
 
     if (cart.length === 0) {
       showToast(language === 'bn' ? 'আপনার কার্ট খালি' : 'Your cart is empty');
@@ -204,6 +221,10 @@ export const CheckoutPage: React.FC = () => {
   };
 
   const executePlaceOrder = () => {
+    if (isAccountRestricted) {
+      setShowConfirmModal(false);
+      return;
+    }
     setIsSubmitting(true);
     setShowConfirmModal(false);
 
@@ -286,11 +307,13 @@ export const CheckoutPage: React.FC = () => {
   return (
     <div className="space-y-6 pb-32 sm:pb-16 viewport-padding-safe">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-gray-200 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => navigateTo('cart')}
-            className="p-2 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700"
+            className="p-2 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700 cursor-pointer"
+            title={language === 'bn' ? 'কার্টে ফিরুন' : 'Back to Cart'}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -306,14 +329,47 @@ export const CheckoutPage: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={() => navigateTo('delivery-address')}
-          className="text-xs font-bold text-[#006B35] bg-emerald-50 px-3 py-1.5 rounded-full border border-[#006B35]/20 hover:bg-emerald-100 transition-colors flex items-center gap-1"
-        >
-          <MapPin className="w-3.5 h-3.5" />
-          <span>ঠিকানা পেজ</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigateTo('delivery-address')}
+            className="text-xs font-bold text-[#006B35] bg-emerald-50 px-3 py-1.5 rounded-full border border-[#006B35]/20 hover:bg-emerald-100 transition-colors flex items-center gap-1 cursor-pointer"
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>ঠিকানা পেজ</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateTo('home')}
+            className="text-xs font-bold text-gray-700 bg-white px-3 py-1.5 rounded-full border border-gray-200 hover:bg-emerald-50 hover:border-[#006B35] hover:text-[#006B35] transition-colors flex items-center gap-1 cursor-pointer"
+          >
+            <Home className="w-3.5 h-3.5" />
+            <span>{language === 'bn' ? 'হোম পেজ' : 'Home'}</span>
+          </button>
+        </div>
       </div>
+
+      {isAccountRestricted && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-300 flex items-start gap-3 text-rose-800 text-xs">
+          <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold text-sm">
+              {customer.status === 'Cancelled'
+                ? language === 'bn'
+                  ? 'অ্যাকাউন্ট ক্যানসেল করা হয়েছে'
+                  : 'Account Cancelled'
+                : language === 'bn'
+                  ? 'অ্যাকাউন্ট ডিজেবল করা হয়েছে'
+                  : 'Account Disabled'}
+            </p>
+            <p>
+              {language === 'bn'
+                ? 'অ্যাডমিন প্যানেল থেকে আপনার অ্যাকাউন্ট স্থগিত/ক্যানসেল করা থাকায় এই মুহূর্তে অর্ডার প্লেস করা যাচ্ছে না।'
+                : 'Your account has been restricted by the admin and cannot place orders right now.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Customer Details & Cascading Address */}
@@ -791,9 +847,9 @@ export const CheckoutPage: React.FC = () => {
             {/* Place Order Button */}
             <button
               type="submit"
-              disabled={isSubmitting || cart.length === 0}
+              disabled={isSubmitting || cart.length === 0 || isAccountRestricted}
               className={`w-full py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-all ${
-                isSubmitting || cart.length === 0
+                isSubmitting || cart.length === 0 || isAccountRestricted
                   ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                   : 'bg-[#006B35] hover:bg-[#005228] text-white hover:shadow-lg active:scale-98'
               }`}

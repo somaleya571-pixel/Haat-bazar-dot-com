@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users,
   Search,
@@ -18,6 +18,7 @@ import {
   Wallet,
   Clock,
   MessageSquare,
+  XCircle,
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { CustomerInfo } from '../../types';
@@ -33,6 +34,10 @@ const CustomerAvatar: React.FC<{
   textClass?: string;
 }> = ({ avatar, name, sizeClass = 'w-10 h-10', textClass = 'text-xs' }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [avatar]);
 
   const initials = useMemo(() => {
     const clean = (name || '').trim();
@@ -69,6 +74,7 @@ export const AdminCustomersPage: React.FC = () => {
   const {
     customersList,
     suspendCustomer,
+    cancelCustomer,
     activateCustomer,
     deleteCustomer,
     orders,
@@ -78,9 +84,10 @@ export const AdminCustomersPage: React.FC = () => {
 
   const isBn = adminLanguage === 'bn';
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'Active' | 'Suspended'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'Active' | 'Suspended' | 'Cancelled'>('all');
   const [viewingCustomer, setViewingCustomer] = useState<CustomerInfo | null>(null);
   const [customerToDelete, setCustomerToDelete] = useState<CustomerInfo | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Keep modal data synchronized in real time when customersList updates
   const liveCustomer = useMemo(() => {
@@ -90,7 +97,7 @@ export const AdminCustomersPage: React.FC = () => {
         (c) =>
           (viewingCustomer.id && c.id === viewingCustomer.id) ||
           (viewingCustomer.phone && c.phone === viewingCustomer.phone)
-      ) || viewingCustomer
+      ) || null
     );
   }, [customersList, viewingCustomer]);
 
@@ -113,8 +120,13 @@ export const AdminCustomersPage: React.FC = () => {
         (c.name || '').toLowerCase().includes(query) ||
         (c.phone || '').toLowerCase().includes(query) ||
         (c.email || '').toLowerCase().includes(query) ||
+        (c.division || '').toLowerCase().includes(query) ||
         (c.district || '').toLowerCase().includes(query) ||
-        (c.upazila || '').toLowerCase().includes(query);
+        (c.upazila || '').toLowerCase().includes(query) ||
+        (c.thana || '').toLowerCase().includes(query) ||
+        (c.village || '').toLowerCase().includes(query) ||
+        (c.addressDetails || '').toLowerCase().includes(query) ||
+        (c.manualAddress || '').toLowerCase().includes(query);
       const matchesStatus = statusFilter === 'all' || (c.status || 'Active') === statusFilter;
       return matchesSearch && matchesStatus;
     });
@@ -136,17 +148,31 @@ export const AdminCustomersPage: React.FC = () => {
     }
   };
 
-  const confirmDeleteAction = () => {
-    if (!customerToDelete) return;
-    deleteCustomer(customerToDelete.id || 'CUST-001');
-    if (viewingCustomer?.id === customerToDelete.id) {
-      setViewingCustomer(null);
+  const handleCancel = (c: CustomerInfo) => {
+    const id = c.id || 'CUST-001';
+    cancelCustomer(id);
+    if (viewingCustomer && viewingCustomer.id === c.id) {
+      setViewingCustomer({ ...viewingCustomer, status: 'Cancelled' });
     }
-    setCustomerToDelete(null);
   };
 
-  const activeCount = customersList.filter((c) => c.status !== 'Suspended').length;
+  const confirmDeleteAction = async () => {
+    if (!customerToDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteCustomer(customerToDelete.id || 'CUST-001');
+      if (viewingCustomer?.id === customerToDelete.id) {
+        setViewingCustomer(null);
+      }
+      setCustomerToDelete(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const activeCount = customersList.filter((c) => (c.status || 'Active') === 'Active').length;
   const suspendedCount = customersList.filter((c) => c.status === 'Suspended').length;
+  const cancelledCount = customersList.filter((c) => c.status === 'Cancelled').length;
 
   return (
     <div className="space-y-5 pb-12 viewport-padding-safe">
@@ -172,8 +198,11 @@ export const AdminCustomersPage: React.FC = () => {
           <span className="text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-[#006B35] dark:text-emerald-300 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800/60 tabular-nums">
             {isBn ? `সক্রিয়: ${activeCount} জন` : `Active: ${activeCount}`}
           </span>
+          <span className="text-xs font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800/60 tabular-nums">
+            {isBn ? `ডিজেবল: ${suspendedCount} জন` : `Disabled: ${suspendedCount}`}
+          </span>
           <span className="text-xs font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800/60 tabular-nums">
-            {isBn ? `স্থগিত: ${suspendedCount} জন` : `Suspended: ${suspendedCount}`}
+            {isBn ? `ক্যানসেল: ${cancelledCount} জন` : `Cancelled: ${cancelledCount}`}
           </span>
         </div>
       </div>
@@ -201,14 +230,15 @@ export const AdminCustomersPage: React.FC = () => {
           </span>
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'Active' | 'Suspended')}
+            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'Active' | 'Suspended' | 'Cancelled')}
             className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#27392c] bg-white dark:bg-[#1a271e] font-bold text-slate-700 dark:text-slate-200 outline-hidden cursor-pointer"
           >
             <option value="all">
               {isBn ? `সকল গ্রাহক (${customersList.length})` : `All Customers (${customersList.length})`}
             </option>
             <option value="Active">{isBn ? 'সক্রিয় গ্রাহক (Active)' : 'Active Only'}</option>
-            <option value="Suspended">{isBn ? 'স্থগিত একাউন্ট (Suspended)' : 'Suspended Only'}</option>
+            <option value="Suspended">{isBn ? 'ডিজেবল একাউন্ট (Disabled)' : 'Disabled Only'}</option>
+            <option value="Cancelled">{isBn ? 'ক্যানসেল একাউন্ট (Cancelled)' : 'Cancelled Only'}</option>
           </select>
         </div>
       </div>
@@ -229,12 +259,23 @@ export const AdminCustomersPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-[#27392c]">
               {filteredCustomers.map((c) => {
-                const isSuspended = c.status === 'Suspended';
+                const status = c.status || 'Active';
+                const isSuspended = status === 'Suspended';
+                const isCancelled = status === 'Cancelled';
                 const rowOrders = filterOrdersForCustomer(orders, c);
                 const computedSpent = Math.max(
                   c.totalSpent || 0,
                   rowOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0)
                 );
+                const fullLocation = [
+                  c.village,
+                  c.thana,
+                  c.upazila,
+                  c.district,
+                  c.division,
+                ]
+                  .filter(Boolean)
+                  .join(', ');
 
                 return (
                   <tr
@@ -243,8 +284,8 @@ export const AdminCustomersPage: React.FC = () => {
                     className="hover:bg-slate-50 dark:hover:bg-[#1a271e] transition-colors cursor-pointer group"
                   >
                     <td className="py-3.5 pr-3">
-                      <div className="flex items-center gap-3 min-w-[180px]">
-                        <CustomerAvatar avatar={c.avatar} name={c.name} sizeClass="w-10 h-10" />
+                      <div className="flex items-center gap-3 min-w-[190px]">
+                        <CustomerAvatar avatar={c.avatar} name={c.name} sizeClass="w-11 h-11" />
                         <div className="min-w-0">
                           <p className="font-bold text-slate-900 dark:text-slate-100 group-hover:text-[#006B35] dark:group-hover:text-emerald-400 transition-colors truncate">
                             {c.name || (isBn ? 'সম্মানিত গ্রাহক' : 'Guest Customer')}
@@ -263,10 +304,15 @@ export const AdminCustomersPage: React.FC = () => {
                         {c.email || '—'}
                       </p>
                     </td>
-                    <td className="py-3.5 pr-3 text-slate-600 dark:text-slate-300">
-                      {c.district || c.upazila
-                        ? [c.upazila, c.district].filter(Boolean).join(', ')
-                        : c.manualAddress || c.addressDetails || '—'}
+                    <td className="py-3.5 pr-3 text-slate-600 dark:text-slate-300 max-w-[220px]">
+                      <p className="truncate font-medium text-slate-800 dark:text-slate-200">
+                        {c.manualAddress || c.addressDetails || fullLocation || '—'}
+                      </p>
+                      {(c.manualAddress || c.addressDetails) && fullLocation && (
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {fullLocation}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3.5 pr-3 font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                       ৳{computedSpent.toLocaleString()}
@@ -274,15 +320,22 @@ export const AdminCustomersPage: React.FC = () => {
                     <td className="py-3.5 pr-3">
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap ${
-                          isSuspended
+                          isCancelled
                             ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
-                            : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                            : isSuspended
+                              ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
+                              : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
                         }`}
                       >
-                        {isSuspended ? (
+                        {isCancelled ? (
+                          <>
+                            <XCircle className="w-3 h-3" />
+                            <span>{isBn ? 'ক্যানসেল' : 'Cancelled'}</span>
+                          </>
+                        ) : isSuspended ? (
                           <>
                             <UserX className="w-3 h-3" />
-                            <span>{isBn ? 'স্থগিত' : 'Suspended'}</span>
+                            <span>{isBn ? 'ডিজেবল' : 'Disabled'}</span>
                           </>
                         ) : (
                           <>
@@ -296,7 +349,7 @@ export const AdminCustomersPage: React.FC = () => {
                       className="py-3.5 text-right"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="inline-flex items-center gap-1.5 justify-end">
+                      <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
                         <button
                           type="button"
                           onClick={() => setViewingCustomer(c)}
@@ -307,25 +360,39 @@ export const AdminCustomersPage: React.FC = () => {
                           <span>{isBn ? 'বিস্তারিত' : 'Details'}</span>
                         </button>
 
-                        {isSuspended ? (
+                        {(isSuspended || isCancelled) && (
                           <button
                             type="button"
                             onClick={() => handleActivate(c)}
                             className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
-                            title={isBn ? 'অ্যাকাউন্ট সক্রিয় করুন' : 'Activate Account'}
+                            title={isBn ? 'অ্যাকাউন্ট সক্রিয় করুন' : 'Enable Account'}
                           >
                             <CheckCircle className="w-3.5 h-3.5" />
-                            <span>{isBn ? 'সক্রিয়' : 'Activate'}</span>
+                            <span>{isBn ? 'সক্রিয়' : 'Enable'}</span>
                           </button>
-                        ) : (
+                        )}
+
+                        {!isSuspended && (
                           <button
                             type="button"
                             onClick={() => handleSuspend(c)}
                             className="px-2.5 py-1.5 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 rounded-xl font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
-                            title={isBn ? 'অ্যাকাউন্ট সাময়িকভাবে ডিঅ্যাক্টিভ করুন' : 'Suspend Account'}
+                            title={isBn ? 'অ্যাকাউন্ট ডিজেবল করুন' : 'Disable Account'}
                           >
                             <Ban className="w-3.5 h-3.5" />
-                            <span>{isBn ? 'ডিঅ্যাক্টিভ' : 'Suspend'}</span>
+                            <span>{isBn ? 'ডিজেবল' : 'Disable'}</span>
+                          </button>
+                        )}
+
+                        {!isCancelled && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancel(c)}
+                            className="px-2.5 py-1.5 bg-orange-50 dark:bg-orange-950/50 hover:bg-orange-100 dark:hover:bg-orange-900/50 text-orange-700 dark:text-orange-300 border border-orange-300 dark:border-orange-800/60 rounded-xl font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            title={isBn ? 'অ্যাকাউন্ট ক্যানসেল করুন' : 'Cancel Account'}
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>{isBn ? 'ক্যানসেল' : 'Cancel'}</span>
                           </button>
                         )}
 
@@ -333,7 +400,7 @@ export const AdminCustomersPage: React.FC = () => {
                           type="button"
                           onClick={() => setCustomerToDelete(c)}
                           className="p-1.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 rounded-xl cursor-pointer transition-colors"
-                          title={isBn ? 'স্থায়ীভাবে মুছুন' : 'Delete Customer'}
+                          title={isBn ? 'পার্মানেন্ট ডিলিট' : 'Permanently Delete'}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -386,18 +453,24 @@ export const AdminCustomersPage: React.FC = () => {
                     </h3>
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                        liveCustomer.status === 'Suspended'
+                        liveCustomer.status === 'Cancelled'
                           ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
-                          : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                          : liveCustomer.status === 'Suspended'
+                            ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
+                            : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
                       }`}
                     >
-                      {liveCustomer.status === 'Suspended'
+                      {liveCustomer.status === 'Cancelled'
                         ? isBn
-                          ? 'স্থগিত (Suspended)'
-                          : 'Suspended'
-                        : isBn
-                          ? 'সক্রিয় (Active)'
-                          : 'Active'}
+                          ? 'ক্যানসেল (Cancelled)'
+                          : 'Cancelled'
+                        : liveCustomer.status === 'Suspended'
+                          ? isBn
+                            ? 'ডিজেবল (Disabled)'
+                            : 'Disabled'
+                          : isBn
+                            ? 'সক্রিয় (Active)'
+                            : 'Active'}
                     </span>
                   </div>
                   <p className="font-mono text-xs font-bold text-[#006B35] dark:text-emerald-400">
@@ -422,14 +495,22 @@ export const AdminCustomersPage: React.FC = () => {
               </button>
             </div>
 
-            {/* Suspension Notice */}
-            {liveCustomer.status === 'Suspended' && (
+            {/* Disabled / Cancelled Notice */}
+            {(liveCustomer.status === 'Suspended' || liveCustomer.status === 'Cancelled') && (
               <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 flex items-center gap-2 text-rose-800 dark:text-rose-300 text-[11px]">
-                <Ban className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                {liveCustomer.status === 'Cancelled' ? (
+                  <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                ) : (
+                  <Ban className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                )}
                 <span>
-                  {isBn
-                    ? 'এই অ্যাকাউন্টটি বর্তমানে সাময়িকভাবে ডিঅ্যাক্টিভ করা রয়েছে। সক্রিয় করতে নিচের বোতামে চাপুন।'
-                    : 'This customer account is currently suspended. Use Activate below to restore access.'}
+                  {liveCustomer.status === 'Cancelled'
+                    ? isBn
+                      ? 'এই অ্যাকাউন্টটি ক্যানসেল (Cancelled) করা হয়েছে। পুনরায় সক্রিয় করতে নিচের বোতামে চাপুন।'
+                      : 'This customer account is cancelled. Use Enable below to restore access.'
+                    : isBn
+                      ? 'এই অ্যাকাউন্টটি বর্তমানে ডিজেবল (Disabled) করা রয়েছে। সক্রিয় করতে নিচের বোতামে চাপুন।'
+                      : 'This customer account is currently disabled. Use Enable below to restore access.'}
                 </span>
               </div>
             )}
@@ -624,23 +705,36 @@ export const AdminCustomersPage: React.FC = () => {
             {/* Profile Action Controls */}
             <div className="pt-4 border-t border-slate-100 dark:border-[#27392c] flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                {liveCustomer.status === 'Suspended' ? (
+                {(liveCustomer.status === 'Suspended' || liveCustomer.status === 'Cancelled') && (
                   <button
                     type="button"
                     onClick={() => handleActivate(liveCustomer)}
                     className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
                   >
                     <CheckCircle className="w-3.5 h-3.5" />
-                    <span>{isBn ? 'অ্যাকাউন্ট সক্রিয় করুন' : 'Activate Account'}</span>
+                    <span>{isBn ? 'অ্যাকাউন্ট সক্রিয় করুন' : 'Enable Account'}</span>
                   </button>
-                ) : (
+                )}
+
+                {liveCustomer.status !== 'Suspended' && (
                   <button
                     type="button"
                     onClick={() => handleSuspend(liveCustomer)}
                     className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
                   >
                     <Ban className="w-3.5 h-3.5" />
-                    <span>{isBn ? 'অ্যাকাউন্ট স্থগিত করুন' : 'Suspend Account'}</span>
+                    <span>{isBn ? 'ডিজেবল করুন' : 'Disable Account'}</span>
+                  </button>
+                )}
+
+                {liveCustomer.status !== 'Cancelled' && (
+                  <button
+                    type="button"
+                    onClick={() => handleCancel(liveCustomer)}
+                    className="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'ক্যানসেল করুন' : 'Cancel Account'}</span>
                   </button>
                 )}
 
@@ -650,7 +744,7 @@ export const AdminCustomersPage: React.FC = () => {
                   className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>{isBn ? 'স্থায়ীভাবে মুছুন' : 'Delete Customer'}</span>
+                  <span>{isBn ? 'পার্মানেন্ট ডিলিট' : 'Permanently Delete'}</span>
                 </button>
               </div>
 
@@ -709,18 +803,28 @@ export const AdminCustomersPage: React.FC = () => {
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-[#27392c]">
               <button
                 type="button"
+                disabled={isDeleting}
                 onClick={() => setCustomerToDelete(null)}
-                className="px-4 py-2 bg-slate-100 dark:bg-[#1a271e] hover:bg-slate-200 dark:hover:bg-[#233528] text-slate-700 dark:text-slate-200 rounded-xl font-bold cursor-pointer"
+                className="px-4 py-2 bg-slate-100 dark:bg-[#1a271e] hover:bg-slate-200 dark:hover:bg-[#233528] text-slate-700 dark:text-slate-200 rounded-xl font-bold cursor-pointer disabled:opacity-50"
               >
                 {isBn ? 'বাতিল' : 'Cancel'}
               </button>
               <button
                 type="button"
+                disabled={isDeleting}
                 onClick={confirmDeleteAction}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-60"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>{isBn ? 'হ্যাঁ, স্থায়ীভাবে মুছুন' : 'Yes, Delete'}</span>
+                <span>
+                  {isDeleting
+                    ? isBn
+                      ? 'মুছে ফেলা হচ্ছে...'
+                      : 'Deleting...'
+                    : isBn
+                      ? 'হ্যাঁ, পার্মানেন্ট ডিলিট করুন'
+                      : 'Yes, Permanently Delete'}
+                </span>
               </button>
             </div>
           </div>

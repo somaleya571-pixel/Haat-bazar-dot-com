@@ -51,6 +51,7 @@ import {
   normalizeCustomerPhone,
   upsertCustomerProfile,
   mergeRemoteCustomersWithLocal,
+  reconcileCustomersWithServer,
   filterOrdersForCustomer,
   filterTicketsForCustomer,
 } from './customerSync.js';
@@ -634,4 +635,66 @@ test('customerSync automatically upserts customer profile & avatar updates into 
   assert.deepEqual(filteredTickets.map((t) => t.id), ['TCK-1']);
 });
 
+test('reconcileCustomersWithServer removes non-starter deleted customers without tombstones while keeping pending writes and Cancelled status', () => {
+  const starterIds = new Set(['CUST-001']);
+  const localCustomers: CustomerInfo[] = [
+    {
+      id: 'CUST-001',
+      name: 'Starter Customer',
+      phone: '01711111111',
+      email: 'starter@example.com',
+      district: 'Dhaka',
+      upazila: 'Mirpur',
+      thana: 'Mirpur',
+      village: 'Section 10',
+      addressDetails: 'Road 1',
+      status: 'Active',
+    },
+    {
+      id: 'CUST-999',
+      name: 'Logged Out Customer',
+      phone: '01722222222',
+      email: 'logout@example.com',
+      district: 'Dhaka',
+      upazila: 'Uttara',
+      thana: 'Uttara West',
+      village: 'Sector 3',
+      addressDetails: 'House 5',
+      status: 'Active',
+    },
+    {
+      id: 'CUST-PENDING',
+      name: 'Just Saved Customer',
+      phone: '01733333333',
+      email: 'pending@example.com',
+      district: 'Sylhet',
+      upazila: 'Sadar',
+      thana: 'Kotwali',
+      village: 'Zindabazar',
+      addressDetails: 'Flat 2A',
+      status: 'Cancelled',
+    },
+  ];
+
+  const pendingWrites = new Map<string, CustomerInfo>([
+    ['CUST-PENDING', localCustomers[2]],
+  ]);
+
+  // Server snapshot has empty remote non-starter list (CUST-999 was permanently deleted on another device/logout)
+  const reconciled = reconcileCustomersWithServer(localCustomers, [], {
+    starterIds,
+    deletedStarterIds: [],
+    pendingWrites,
+  });
+
+  assert.deepEqual(reconciled.removedIds, ['CUST-999']);
+  assert.deepEqual(
+    reconciled.nextList.map((c) => c.id),
+    ['CUST-001', 'CUST-PENDING']
+  );
+  assert.equal(
+    reconciled.nextList.find((c) => c.id === 'CUST-PENDING')?.status,
+    'Cancelled'
+  );
+});
 

@@ -24,6 +24,9 @@ import {
   Sun,
   Moon,
   Sparkles,
+  LogOut,
+  AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { PageId } from '../types';
@@ -43,9 +46,24 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
     customerTheme: theme,
     setCustomerTheme: setTheme,
     officialContact,
+    logout,
   } = useShop();
 
+  const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
+  const [isLoggingOut, setIsLoggingOut] = React.useState(false);
+
   if (!isOpen) return null;
+
+  const handleConfirmDrawerLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      setShowLogoutConfirm(false);
+      onClose();
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   const allPages: Array<{
     id: PageId;
@@ -302,8 +320,21 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
           </div>
         </div>
 
-        {/* Drawer Footer with Hotline */}
-        <div className="p-3 bg-white dark:bg-[#141f17] border-t border-gray-200 dark:border-gray-800">
+        {/* Drawer Footer with Customer Logout & Permanent Account Delete */}
+        <div className="p-3 bg-white dark:bg-[#141f17] border-t border-gray-200 dark:border-gray-800 space-y-2">
+          <button
+            type="button"
+            onClick={() => setShowLogoutConfirm(true)}
+            className="flex items-center justify-center gap-2 w-full py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>
+              {language === 'bn'
+                ? 'লগআউট ও ডিলিট অ্যাকাউন্ট'
+                : 'Logout & Delete Account'}
+            </span>
+          </button>
+
           <a
             href={`tel:${officialContact.hotline.replace(/\s+/g, '')}`}
             className="flex items-center justify-center gap-2 w-full py-2 bg-[#007A3D] hover:bg-[#006030] text-white rounded-lg text-xs font-bold transition-colors shadow-2xs"
@@ -313,6 +344,58 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
           </a>
         </div>
       </div>
+
+      {/* Logout & Permanent Account Deletion Confirmation Modal inside Drawer */}
+      {showLogoutConfirm && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          onClick={() => !isLoggingOut && setShowLogoutConfirm(false)}
+        >
+          <div
+            className="bg-white dark:bg-[#141f17] rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-gray-200 dark:border-gray-800 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
+              <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/60">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <h3 className="font-bold text-sm text-gray-900 dark:text-gray-100">
+                {language === 'bn'
+                  ? 'লগআউট ও অ্যাকাউন্ট পার্মানেন্ট ডিলিট'
+                  : 'Logout & Delete Account'}
+              </h3>
+            </div>
+            <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+              {language === 'bn'
+                ? 'লগআউট করলে আপনার অ্যাকাউন্ট, আপলোড করা ছবি ও সকল ব্যক্তিগত তথ্য প্রতিটি সার্ভার, ডাটাবেজ এবং অ্যাডমিন প্যানেল থেকে স্থায়ীভাবে ডিলিট হয়ে যাবে। আপনি কি নিশ্চিত?'
+                : 'Logging out permanently deletes your account, uploaded photos, and all personal data from every server, database, and the admin panel. Continue?'}
+            </p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={isLoggingOut}
+                onClick={() => setShowLogoutConfirm(false)}
+                className="w-1/2 py-2 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 text-xs font-bold rounded-xl cursor-pointer"
+              >
+                {language === 'bn' ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={isLoggingOut}
+                onClick={handleConfirmDrawerLogout}
+                className="w-1/2 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {isLoggingOut ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <LogOut className="w-3.5 h-3.5" />
+                )}
+                <span>{language === 'bn' ? 'হ্যাঁ, ডিলিট ও লগআউট' : 'Yes, Delete & Logout'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

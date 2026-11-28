@@ -106,7 +106,7 @@ export interface CustomerInfo {
   village: string;
   addressDetails: string;
   avatar?: string;
-  status?: 'Active' | 'Suspended';
+  status?: 'Active' | 'Suspended' | 'Cancelled';
   joinedDate?: string;
   totalSpent?: number;
   totalOrders?: number;
@@ -302,6 +302,7 @@ export interface ReturnRequest {
   requestDate: string;
   amount: number;
   comments?: string;
+  customerId?: string;
 }
 
 export interface ProductReview {
@@ -314,6 +315,7 @@ export interface ProductReview {
   isVerifiedPurchase: boolean;
   status?: 'Approved' | 'Pending' | 'Hidden';
   adminReply?: string;
+  customerId?: string;
 }
 
 export interface AppNotification {

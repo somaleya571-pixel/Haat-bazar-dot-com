@@ -107,6 +107,24 @@ export async function deleteMediaAssetsForUrls(urls: string[]): Promise<string[]
   return uniqueUrls;
 }
 
+export const CUSTOMER_UPLOADED_MEDIA_KEY = 'hb_customer_uploaded_urls';
+
+export function getCustomerUploadedMediaUrls(): string[] {
+  return safeStorage.getJSON<string[]>(CUSTOMER_UPLOADED_MEDIA_KEY, []);
+}
+
+export function recordCustomerUploadedMediaUrl(url: string): void {
+  if (!url || !url.trim()) return;
+  const current = getCustomerUploadedMediaUrls();
+  if (!current.includes(url)) {
+    safeStorage.setJSON(CUSTOMER_UPLOADED_MEDIA_KEY, [...current, url]);
+  }
+}
+
+export function clearCustomerUploadedMediaUrls(): void {
+  safeStorage.removeItem(CUSTOMER_UPLOADED_MEDIA_KEY);
+}
+
 export function purgeProductReviews(
   reviews: ProductReview[],
   productId: string

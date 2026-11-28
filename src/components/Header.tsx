@@ -71,10 +71,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
           {/* Customer Profile Navigation Button */}
           <button
             onClick={() => navigateTo('profile')}
-            className="flex items-center gap-1.5 hover:text-yellow-200 text-xs font-bold px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 transition-all cursor-pointer shadow-xs"
+            className="flex items-center gap-1.5 hover:text-yellow-200 text-xs font-bold px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 transition-all cursor-pointer shadow-xs"
             title="আমার প্রোফাইল ও অ্যাকাউন্ট"
           >
-            <User className="w-3.5 h-3.5" />
+            {customer.avatar ? (
+              <img
+                src={customer.avatar}
+                alt={customer.name || 'Profile'}
+                className="w-4 h-4 rounded-full object-cover border border-white/60 shrink-0"
+              />
+            ) : (
+              <User className="w-3.5 h-3.5 shrink-0" />
+            )}
             <span className="max-w-[120px] truncate">
               {customer.name || (language === 'bn' ? 'আমার প্রোফাইল' : 'Profile')}
             </span>

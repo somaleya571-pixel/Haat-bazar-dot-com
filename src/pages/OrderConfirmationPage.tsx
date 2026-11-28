@@ -6,6 +6,7 @@ import {
   Printer,
   ShoppingBag,
   MapPin,
+  ArrowLeft,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { formatCurrency } from '../utils/pricing';
@@ -45,6 +46,18 @@ export const OrderConfirmationPage: React.FC = () => {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-20">
+      {/* Top Back Navigation */}
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#27392c] pb-3">
+        <button
+          type="button"
+          onClick={() => navigateTo('home')}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#27392c] bg-white dark:bg-[#141f17] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:border-[#007A3D] text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>{isBn ? 'হোম পেজে ফিরে যান' : 'Back to Home'}</span>
+        </button>
+      </div>
+
       {/* Success Hero Card */}
       <div className="bg-white dark:bg-[#141f17] rounded-3xl p-6 sm:p-8 border border-emerald-200 dark:border-[#27392c] shadow-xs text-center space-y-3">
         <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-[#007A3D] dark:text-emerald-400 mx-auto flex items-center justify-center">

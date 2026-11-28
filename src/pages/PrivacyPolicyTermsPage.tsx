@@ -16,6 +16,7 @@ import {
   UserCheck,
   PhoneCall,
   Mail,
+  Loader2,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import {
@@ -89,8 +90,8 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
     officialContact,
     websiteSettings,
     setSearchQuery,
-    createTicket,
     showToast,
+    logout,
   } = useShop();
 
   const isBn = language === 'bn';
@@ -100,8 +101,7 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
     loadPrivacyPreferences()
   );
   const [showErasureModal, setShowErasureModal] = useState(false);
-  const [erasureReason, setErasureReason] = useState('');
-  const [erasureSubmitted, setErasureSubmitted] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   const handleTogglePref = (
     key: keyof Omit<CustomerPrivacyPreferences, 'essentialCookies' | 'updatedAt'>,
@@ -223,32 +223,16 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
     );
   };
 
-  const handleConfirmErasureRequest = (e: React.FormEvent) => {
+  const handleConfirmErasureRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    createTicket({
-      customerName: customer.name || 'Customer',
-      customerPhone: customer.phone || officialContact.hotline,
-      customerEmail: customer.email || 'customer@haatbazar.com',
-      category: 'General',
-      priority: 'High',
-      status: 'Open',
-      subject: isBn
-        ? 'ব্যক্তিগত ডাটা ও অ্যাকাউন্ট মুছে ফেলার অনুরোধ (Privacy Erasure)'
-        : 'Personal Data Deletion Request (Privacy Erasure)',
-      message:
-        erasureReason.trim() ||
-        (isBn
-          ? 'গ্রাহক তার ব্যক্তিগত তথ্য ও অর্ডার-বহির্ভূত সংরক্ষিত ডাটা স্থায়ীভাবে মুছে ফেলার অনুরোধ করেছেন।'
-          : 'Customer requested permanent deletion of stored personal data.'),
-    });
-    setErasureSubmitted(true);
-    setShowErasureModal(false);
-    setErasureReason('');
-    showToast(
-      isBn
-        ? 'ডাটা ডিলিশন অনুরোধ গৃহীত হয়েছে — সাপোর্ট টিম দ্রুত ব্যবস্থা নেবে'
-        : 'Data deletion request submitted to support team'
-    );
+    if (isDeletingAccount) return;
+    setIsDeletingAccount(true);
+    try {
+      await logout();
+      setShowErasureModal(false);
+    } finally {
+      setIsDeletingAccount(false);
+    }
   };
 
   const tabs: Array<{ id: PrivacyTabId; label: string; icon: React.ReactNode }> = [
@@ -604,26 +588,15 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
               >
                 <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-bold text-xs">
                   <Trash2 className="w-4 h-4" />
-                  <span>{isBn ? 'ডাটা ডিলিশনের আবেদন' : 'Request Data Deletion'}</span>
+                  <span>{isBn ? 'ডিলিট অ্যাকাউন্ট (স্থায়ী)' : 'Delete Account Permanently'}</span>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                   {isBn
-                    ? 'আপনার ব্যক্তিগত ডাটা স্থায়ীভাবে মুছে ফেলার অনুরোধ জমা দিন।'
-                    : 'Submit an official request to permanently erase your stored data.'}
+                    ? 'সকল সার্ভার, ডাটাবেজ ও অ্যাডমিন প্যানেল থেকে আপনার অ্যাকাউন্ট ও সকল তথ্য চিরতরে মুছে ফেলুন।'
+                    : 'Permanently delete your account and all data from every server, database, and admin panel.'}
                 </p>
               </button>
             </div>
-
-            {erasureSubmitted && (
-              <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-200">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>
-                  {isBn
-                    ? 'আপনার ডাটা মুছে ফেলার অনুরোধ সাপোর্ট টিকেটের মাধ্যমে জমা হয়েছে। কাস্টমার সার্ভিস পেজ থেকে সর্বশেষ অবস্থা দেখতে পারবেন।'
-                    : 'Your data deletion request has been logged as a support ticket. You can track progress in Customer Service.'}
-                </span>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -925,10 +898,16 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
         </div>
       )}
 
-      {/* DATA ERASURE REQUEST MODAL */}
+      {/* PERMANENT ACCOUNT & DATA DELETION MODAL */}
       {showErasureModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#141f17] rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-[#27392c] space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          onClick={() => !isDeletingAccount && setShowErasureModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-[#141f17] rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-[#27392c] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start gap-3">
               <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0">
                 <AlertTriangle className="w-5 h-5" />
@@ -936,48 +915,43 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   {isBn
-                    ? 'ব্যক্তিগত ডাটা মুছে ফেলার আবেদন'
-                    : 'Request Personal Data Deletion'}
+                    ? 'অ্যাকাউন্ট পার্মানেন্ট ডিলিট নিশ্চিত করুন'
+                    : 'Confirm Permanent Account Deletion'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   {isBn
-                    ? 'আইনি হিসাবরক্ষণ ব্যতীত আপনার প্রোফাইল, ঠিকানা ও পছন্দ সংক্রান্ত ডাটা স্থায়ীভাবে মুছে ফেলার আবেদন জমা দিন।'
-                    : 'Submit a request to permanently erase your stored profile, addresses, and preferences.'}
+                    ? 'এতে ক্লিক করলে আপনার অ্যাকাউন্ট, প্রোফাইল ছবি, ঠিকানা, অর্ডার ও সকল ব্যক্তিগত তথ্য প্রতিটি সার্ভার, ডাটাবেজ ও অ্যাডমিন প্যানেল থেকে স্থায়ীভাবে মুছে যাবে।'
+                    : 'This will permanently delete your account, uploaded photo, addresses, orders, and all data from every server, database, and the admin panel immediately.'}
                 </p>
               </div>
             </div>
 
             <form onSubmit={handleConfirmErasureRequest} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  {isBn ? 'কারণ বা অতিরিক্ত মন্তব্য (ঐচ্ছিক)' : 'Reason or notes (optional)'}
-                </label>
-                <textarea
-                  rows={3}
-                  value={erasureReason}
-                  onChange={(e) => setErasureReason(e.target.value)}
-                  placeholder={
-                    isBn
-                      ? 'উদাহরণ: আমার ফোন নম্বর ও ঠিকানা ডাটাবেজ থেকে মুছে ফেলতে চাই'
-                      : 'Example: Please remove my saved phone and address records'
-                  }
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-[#2e4334] bg-slate-50 dark:bg-[#1a271e] text-xs text-slate-900 dark:text-slate-100 focus:border-[#007A3D] outline-hidden"
-                />
-              </div>
-
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
+                  disabled={isDeletingAccount}
                   onClick={() => setShowErasureModal(false)}
-                  className="w-1/2 py-2.5 rounded-xl border border-slate-300 dark:border-[#2e4334] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1a271e] cursor-pointer"
+                  className="w-1/2 py-2.5 rounded-xl border border-slate-300 dark:border-[#2e4334] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1a271e] cursor-pointer disabled:opacity-50"
                 >
                   {isBn ? 'বাতিল' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
-                  className="w-1/2 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                  disabled={isDeletingAccount}
+                  className="w-1/2 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
-                  {isBn ? 'আবেদন জমা দিন' : 'Submit Request'}
+                  {isDeletingAccount ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{isBn ? 'মুছে ফেলা হচ্ছে...' : 'Deleting...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-4 h-4" />
+                      <span>{isBn ? 'ডিলিট অ্যাকাউন্ট' : 'Delete Account'}</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>
