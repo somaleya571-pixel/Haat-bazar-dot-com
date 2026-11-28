@@ -75,6 +75,14 @@ import {
   purgeProductReviews,
   purgeProductActivityLogs,
 } from '../utils/mediaCleanup';
+import { loadPrivacyPreferences } from '../utils/privacyPreferences';
+import {
+  OrderNotificationEvent,
+  OrderDispatchAlert,
+  computeEstimatedDeliveryWindow,
+  buildOrderWhatsappMessage,
+  buildWhatsappDeepLink,
+} from '../utils/whatsappNotification';
 
 
 export const DEFAULT_OFFICIAL_CONTACT: OfficialContactInfo = {
@@ -106,11 +114,23 @@ interface ShopContextType {
   language: 'bn' | 'en';
   setLanguage: (lang: 'bn' | 'en') => void;
   toggleLanguage: () => void;
+  customerLanguage: 'bn' | 'en';
+  setCustomerLanguage: (lang: 'bn' | 'en') => void;
+  toggleCustomerLanguage: () => void;
+  adminLanguage: 'bn' | 'en';
+  setAdminLanguage: (lang: 'bn' | 'en') => void;
+  toggleAdminLanguage: () => void;
 
-  // Theme: Bright Mode / Dark Mode
+  // Theme: Bright Mode / Dark Mode (independent per surface)
   theme: 'light' | 'dark';
   setTheme: (theme: 'light' | 'dark') => void;
   toggleTheme: () => void;
+  customerTheme: 'light' | 'dark';
+  setCustomerTheme: (theme: 'light' | 'dark') => void;
+  toggleCustomerTheme: () => void;
+  adminTheme: 'light' | 'dark';
+  setAdminTheme: (theme: 'light' | 'dark') => void;
+  toggleAdminTheme: () => void;
 
   // Products
   products: Product[];
@@ -224,10 +244,13 @@ interface ShopContextType {
   submitReview: (productId: string, rating: number, comment: string, reviewerName: string) => void;
   updateReviewStatus: (reviewId: string, status: 'Approved' | 'Pending' | 'Hidden', reply?: string) => void;
 
-  // Notifications
+  // Notifications & Order WhatsApp / Screen Dispatch
   notifications: AppNotification[];
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
+  orderDispatchAlert: OrderDispatchAlert | null;
+  dismissOrderDispatchAlert: () => void;
+  triggerOrderDispatchAlert: (order: Order, event: OrderNotificationEvent, reason?: string) => Promise<void>;
 
   // Search & Global Filters
   searchQuery: string;
@@ -247,7 +270,47 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [currentPage, setCurrentPage] = useState<PageId>('home');
   const [pageParams, setPageParams] = useState<Record<string, any>>({});
   const [adminTab, setAdminTab] = useState<AdminMenuTab>('dashboard');
-  const [language, setLanguage] = useState<'bn' | 'en'>('bn');
+  const [customerLanguage, setCustomerLanguage] = useState<'bn' | 'en'>(() => {
+    const saved = safeStorage.getItem('hb_customer_language');
+    return saved === 'en' ? 'en' : 'bn';
+  });
+  const [adminLanguage, setAdminLanguage] = useState<'bn' | 'en'>(() => {
+    const saved = safeStorage.getItem('hb_admin_language');
+    return saved === 'en' ? 'en' : 'bn';
+  });
+
+  useEffect(() => {
+    safeStorage.setItem('hb_customer_language', customerLanguage);
+  }, [customerLanguage]);
+
+  useEffect(() => {
+    safeStorage.setItem('hb_admin_language', adminLanguage);
+  }, [adminLanguage]);
+
+  const toggleCustomerLanguage = () => {
+    setCustomerLanguage((prev) => (prev === 'bn' ? 'en' : 'bn'));
+  };
+
+  const toggleAdminLanguage = () => {
+    setAdminLanguage((prev) => (prev === 'bn' ? 'en' : 'bn'));
+  };
+
+  const isAdminSurface = currentPage === 'admin-dashboard';
+  const language: 'bn' | 'en' = isAdminSurface ? adminLanguage : customerLanguage;
+  const setLanguage = (lang: 'bn' | 'en') => {
+    if (isAdminSurface) {
+      setAdminLanguage(lang);
+    } else {
+      setCustomerLanguage(lang);
+    }
+  };
+  const toggleLanguage = () => {
+    if (isAdminSurface) {
+      toggleAdminLanguage();
+    } else {
+      toggleCustomerLanguage();
+    }
+  };
 
   // Remove any obsolete webhook, sheet, or Facebook integration keys from browser storage
   useEffect(() => {
@@ -265,14 +328,28 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Theme: Toggle properly between light and dark modes across the entire app
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = safeStorage.getItem('hb_theme');
+  // Theme: Completely independent Customer Storefront theme vs Admin Dashboard theme
+  const [customerTheme, setCustomerTheme] = useState<'light' | 'dark'>(() => {
+    const saved = safeStorage.getItem('hb_customer_theme') || safeStorage.getItem('hb_theme');
+    return saved === 'dark' ? 'dark' : 'light';
+  });
+
+  const [adminTheme, setAdminTheme] = useState<'light' | 'dark'>(() => {
+    const saved = safeStorage.getItem('hb_admin_theme');
     return saved === 'dark' ? 'dark' : 'light';
   });
 
   useEffect(() => {
-    safeStorage.setItem('hb_theme', theme);
+    safeStorage.setItem('hb_customer_theme', customerTheme);
+  }, [customerTheme]);
+
+  useEffect(() => {
+    safeStorage.setItem('hb_admin_theme', adminTheme);
+  }, [adminTheme]);
+
+  const theme: 'light' | 'dark' = isAdminSurface ? adminTheme : customerTheme;
+
+  useEffect(() => {
     const root = document.documentElement;
     const body = document.body;
     if (theme === 'dark') {
@@ -286,8 +363,28 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [theme]);
 
+  const toggleCustomerTheme = () => {
+    setCustomerTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  };
+
+  const toggleAdminTheme = () => {
+    setAdminTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  };
+
+  const setTheme = (nextTheme: 'light' | 'dark') => {
+    if (isAdminSurface) {
+      setAdminTheme(nextTheme);
+    } else {
+      setCustomerTheme(nextTheme);
+    }
+  };
+
   const toggleTheme = () => {
-    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+    if (isAdminSurface) {
+      toggleAdminTheme();
+    } else {
+      toggleCustomerTheme();
+    }
   };
 
   // Search & Filter
@@ -1745,10 +1842,6 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const toggleLanguage = () => {
-    setLanguage((prev) => (prev === 'bn' ? 'en' : 'bn'));
-  };
-
   // Cart operations
   const addToCart = (product: Product, quantity = 1) => {
     setCart((prev) => {
@@ -2058,6 +2151,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     setNotifications((prev) => [orderNotif, ...prev]);
 
+    // Trigger automatic WhatsApp delivery or on-screen in-app notification fallback
+    void triggerOrderDispatchAlert(newOrder, 'placed');
+
     return newOrder;
   };
 
@@ -2081,6 +2177,16 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         linkPage: 'order-tracking',
       };
       setNotifications((prev) => [cancelNotif, ...prev]);
+    }
+
+    if (targetOrder) {
+      if (status === 'Confirmed') {
+        void triggerOrderDispatchAlert({ ...targetOrder, status }, 'confirmed', note);
+      } else if (status === 'Shipped') {
+        void triggerOrderDispatchAlert({ ...targetOrder, status }, 'shipped', note);
+      } else if (status === 'Cancelled') {
+        void triggerOrderDispatchAlert({ ...targetOrder, status }, 'cancelled', note);
+      }
     }
 
     setOrders((prev) =>
@@ -2314,6 +2420,163 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast(language === 'bn' ? 'রিভিউ প্রদানের জন্য ধন্যবাদ!' : 'Thank you for your verified review!');
   };
 
+  // Order WhatsApp Notification + On-Screen In-App Fallback
+  const [orderDispatchAlert, setOrderDispatchAlert] = useState<OrderDispatchAlert | null>(null);
+
+  const dismissOrderDispatchAlert = () => {
+    setOrderDispatchAlert(null);
+  };
+
+  const triggerOrderDispatchAlert = async (
+    order: Order,
+    event: OrderNotificationEvent,
+    reason?: string
+  ) => {
+    const prefs = loadPrivacyPreferences();
+    const eta = computeEstimatedDeliveryWindow(order);
+    const fullMessage = buildOrderWhatsappMessage({
+      order,
+      event,
+      officialWhatsapp: officialContact.whatsapp,
+      reason,
+    });
+    const deepLink = buildWhatsappDeepLink(officialContact.whatsapp, fullMessage);
+    const itemsSummary = order.items
+      .map((item) => `${item.nameBn || item.name} × ${item.quantity}`)
+      .join(', ');
+
+    const alertId = `dispatch-${order.id}-${event}`;
+
+    const upsertAppNotification = (
+      deliveredVia: 'whatsapp' | 'in_app_fallback',
+      reasonBn?: string
+    ) => {
+      const notifId = `notif-${alertId}`;
+      const title =
+        deliveredVia === 'whatsapp'
+          ? `হোয়াটসঅ্যাপে অর্ডার আপডেট পাঠানো হয়েছে (${order.id})`
+          : `স্ক্রিন অর্ডার নোটিফিকেশন (${order.id})`;
+      const message =
+        deliveredVia === 'whatsapp'
+          ? `আপনার ${order.customer.phone} নম্বরে অফিশিয়াল হোয়াটসঅ্যাপ থেকে অর্ডারের বিবরণ ও ডেলিভারি সময় (${eta.bn}) পাঠানো হয়েছে।`
+          : `${reasonBn || 'হোয়াটসঅ্যাপ অনুপলব্ধ থাকায় এখানে দেখানো হয়েছে।'} ডেলিভারি সময়: ${eta.bn}। পণ্য: ${itemsSummary} (মোট: ৳${order.totalAmount})`;
+
+      setNotifications((prev) => {
+        const existingIdx = prev.findIndex((n) => n.id === notifId);
+        const item: AppNotification = {
+          id: notifId,
+          type: 'order',
+          title,
+          message,
+          timestamp: 'এইমাত্র',
+          isRead: false,
+          linkPage: 'order-tracking',
+        };
+        if (existingIdx >= 0) {
+          const next = [...prev];
+          next[existingIdx] = item;
+          return next;
+        }
+        return [item, ...prev];
+      });
+    };
+
+    if (!prefs.orderWhatsappAlerts) {
+      const disabledAlert: OrderDispatchAlert = {
+        id: alertId,
+        orderId: order.id,
+        event,
+        deliveredVia: 'in_app_fallback',
+        customerPhone: order.customer.phone,
+        officialWhatsapp: officialContact.whatsapp,
+        estimatedDeliveryBn: eta.bn,
+        estimatedDeliveryEn: eta.en,
+        totalAmount: order.totalAmount,
+        itemsSummary,
+        reasonBn:
+          'আপনার প্রাইভেসি সেটিংসে অর্ডার হোয়াটসঅ্যাপ নোটিফিকেশন বন্ধ রাখা হয়েছে। তাই সরাসরি অ্যাপ স্ক্রিনে অর্ডার ডিটেইলস দেখানো হয়েছে।',
+        reasonEn:
+          'Order WhatsApp notifications are disabled in your Privacy Settings, so full details are shown on screen.',
+        fullMessage,
+        whatsappDeepLink: deepLink,
+        timestamp: new Date().toISOString(),
+      };
+      setOrderDispatchAlert(disabledAlert);
+      upsertAppNotification('in_app_fallback', disabledAlert.reasonBn);
+      return;
+    }
+
+    // Show immediate in-app banner while dispatching to server
+    const initialAlert: OrderDispatchAlert = {
+      id: alertId,
+      orderId: order.id,
+      event,
+      deliveredVia: 'in_app_fallback',
+      customerPhone: order.customer.phone,
+      officialWhatsapp: officialContact.whatsapp,
+      estimatedDeliveryBn: eta.bn,
+      estimatedDeliveryEn: eta.en,
+      totalAmount: order.totalAmount,
+      itemsSummary,
+      reasonBn: 'গ্রাহকের নম্বরে হোয়াটসঅ্যাপ বার্তা যাচাই ও পাঠানো হচ্ছে...',
+      reasonEn: 'Checking WhatsApp availability and dispatching order update...',
+      fullMessage,
+      whatsappDeepLink: deepLink,
+      timestamp: new Date().toISOString(),
+    };
+    setOrderDispatchAlert(initialAlert);
+
+    try {
+      const res = await fetch('/api/whatsapp/send-order-notification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerPhone: order.customer.phone,
+          officialWhatsapp: officialContact.whatsapp,
+          orderId: order.id,
+          event,
+          message: fullMessage,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        deliveredVia?: 'whatsapp' | 'in_app_fallback';
+        reasonMessageBn?: string;
+        reasonMessageEn?: string;
+        whatsappDeepLink?: string;
+      } | null;
+
+      const deliveredVia = data?.deliveredVia === 'whatsapp' ? 'whatsapp' : 'in_app_fallback';
+      const resolvedAlert: OrderDispatchAlert = {
+        ...initialAlert,
+        deliveredVia,
+        reasonBn:
+          deliveredVia === 'whatsapp'
+            ? `অফিশিয়াল হোয়াটসঅ্যাপ (${officialContact.whatsapp}) থেকে আপনার ${order.customer.phone} নম্বরে অর্ডার আপডেট পাঠানো হয়েছে।`
+            : data?.reasonMessageBn ||
+              'গ্রাহকের নম্বরে হোয়াটসঅ্যাপ সংযোগ না পাওয়ায় সরাসরি অ্যাপ স্ক্রিনে অর্ডার নোটিফিকেশন দেখানো হয়েছে।',
+        reasonEn:
+          deliveredVia === 'whatsapp'
+            ? `Order update sent to ${order.customer.phone} via official WhatsApp (${officialContact.whatsapp}).`
+            : data?.reasonMessageEn ||
+              'Customer phone is unreachable on WhatsApp; full order notification displayed on screen.',
+        whatsappDeepLink: data?.whatsappDeepLink || deepLink,
+      };
+      setOrderDispatchAlert(resolvedAlert);
+      upsertAppNotification(deliveredVia, resolvedAlert.reasonBn);
+    } catch {
+      const fallbackAlert: OrderDispatchAlert = {
+        ...initialAlert,
+        deliveredVia: 'in_app_fallback',
+        reasonBn:
+          'সার্ভার থেকে হোয়াটসঅ্যাপ সংযোগ পাওয়া যায়নি। তাই আপনার স্ক্রিনে সম্পূর্ণ অর্ডার ডিটেইলস দেখানো হয়েছে।',
+        reasonEn:
+          'Could not reach WhatsApp server gateway; full order details displayed on screen.',
+      };
+      setOrderDispatchAlert(fallbackAlert);
+      upsertAppNotification('in_app_fallback', fallbackAlert.reasonBn);
+    }
+  };
+
   // Notifications
   const markNotificationRead = (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
@@ -2333,9 +2596,21 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         language,
         setLanguage,
         toggleLanguage,
+        customerLanguage,
+        setCustomerLanguage,
+        toggleCustomerLanguage,
+        adminLanguage,
+        setAdminLanguage,
+        toggleAdminLanguage,
         theme,
         setTheme,
         toggleTheme,
+        customerTheme,
+        setCustomerTheme,
+        toggleCustomerTheme,
+        adminTheme,
+        setAdminTheme,
+        toggleAdminTheme,
         products,
         updateProduct,
         addProduct,
@@ -2423,6 +2698,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         notifications,
         markNotificationRead,
         markAllNotificationsRead,
+        orderDispatchAlert,
+        dismissOrderDispatchAlert,
+        triggerOrderDispatchAlert,
         searchQuery,
         setSearchQuery,
         selectedCategoryFilter,

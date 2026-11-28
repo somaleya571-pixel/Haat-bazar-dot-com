@@ -47,8 +47,14 @@ import {
   loadPrivacyPreferences,
   savePrivacyPreferences,
 } from './privacyPreferences.js';
+import {
+  normalizeBangladeshWhatsappNumber,
+  computeEstimatedDeliveryWindow,
+  buildOrderWhatsappMessage,
+  buildWhatsappDeepLink,
+} from './whatsappNotification.js';
 import { safeStorage } from './safeStorage.js';
-import type { ActivityLog, Product, ProductReview } from '../types/index.js';
+import type { ActivityLog, Order, Product, ProductReview } from '../types/index.js';
 
 test('calculateEffectivePrice applies discount when within active dates', () => {
   const now = new Date('2026-11-06T12:00:00Z');
@@ -457,6 +463,65 @@ test('privacyPreferences enforces essential cookies, persists toggles, and build
   assert.equal(exported.accountProfile.name, 'Test Customer');
   assert.deepEqual(exported.wishlistProductIds, ['prod-1']);
   assert.equal(exported.privacyPreferences.marketingCookies, true);
+  assert.equal(exported.privacyPreferences.orderWhatsappAlerts, true);
 
   safeStorage.removeItem(PRIVACY_PREFERENCES_STORAGE_KEY);
 });
+
+test('whatsappNotification normalizes Bangladesh numbers, computes delivery ETA, and builds order updates', () => {
+  assert.equal(normalizeBangladeshWhatsappNumber('01712345678'), '8801712345678');
+  assert.equal(normalizeBangladeshWhatsappNumber('+880 1812-345678'), '8801812345678');
+  assert.equal(normalizeBangladeshWhatsappNumber('12345'), null);
+
+  const makeOrder = (district: string): Order => ({
+    id: 'HB-2026-10001',
+    date: 'Nov 28, 2026',
+    status: 'Pending',
+    paymentMethod: 'Cash on Delivery',
+    paymentStatus: 'Cash on Delivery',
+    subtotal: 500,
+    deliveryCharge: 60,
+    totalAmount: 560,
+    customer: {
+      name: 'Karim',
+      phone: '01712345678',
+      email: 'karim@example.com',
+      division: 'Dhaka',
+      district,
+      upazila: 'Uttara',
+      thana: 'Uttara',
+      village: 'Sector 3',
+      addressDetails: 'Road 7, House 42',
+    },
+    items: [
+      {
+        productId: 'p-1',
+        name: 'Mustard Oil',
+        nameBn: 'সরিষার তেল',
+        price: 500,
+        quantity: 1,
+        image: '',
+      },
+    ],
+    trackingHistory: [],
+  });
+
+  const dhakaEta = computeEstimatedDeliveryWindow(makeOrder('Dhaka'));
+  assert.match(dhakaEta.bn, /১–২/);
+  const outsideEta = computeEstimatedDeliveryWindow(makeOrder('Rajshahi'));
+  assert.match(outsideEta.bn, /২–৩/);
+
+  const confirmedMsg = buildOrderWhatsappMessage({
+    order: makeOrder('Dhaka'),
+    event: 'confirmed',
+    officialWhatsapp: '+880 1700-123456',
+  });
+  assert.ok(confirmedMsg.includes('HB-2026-10001'));
+  assert.ok(confirmedMsg.includes('সরিষার তেল'));
+  assert.ok(confirmedMsg.includes('কনফার্ম হয়েছে'));
+  assert.ok(confirmedMsg.includes('১–২ কার্যদিবসের মধ্যে'));
+
+  const deepLink = buildWhatsappDeepLink('+880 1700-123456', confirmedMsg);
+  assert.ok(deepLink.startsWith('https://wa.me/8801700123456?text='));
+});
+

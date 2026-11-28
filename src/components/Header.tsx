@@ -24,10 +24,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
   const {
     currentPage,
     navigateTo,
-    language,
-    toggleLanguage,
-    theme,
-    toggleTheme,
+    customerLanguage: language,
+    toggleCustomerLanguage: toggleLanguage,
+    customerTheme: theme,
+    toggleCustomerTheme: toggleTheme,
     customer,
     cart,
     wishlist,
@@ -139,32 +139,32 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
 
           {/* Theme & Language Controls */}
           <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-            {/* Theme Toggle Button (Light Mode / Dark Mode) */}
+            {/* Theme Toggle Button (Light Mode / Dark Mode — Customer only) */}
             <button
               onClick={toggleTheme}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border border-gray-300 dark:border-gray-600 hover:border-[#007A3D] text-gray-800 dark:text-gray-100 transition-colors bg-white dark:bg-[#141f17] shadow-2xs cursor-pointer"
-              title={theme === 'dark' ? 'ব্রাইট মোড করুন' : 'ডার্ক মোড করুন'}
+              title={theme === 'dark' ? (language === 'bn' ? 'লাইট মোড করুন' : 'Light Mode') : (language === 'bn' ? 'ডার্ক মোড করুন' : 'Dark Mode')}
             >
               {theme === 'dark' ? (
                 <>
                   <Sun className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="font-bold text-amber-400">লাইট</span>
+                  <span className="font-bold text-amber-400">{language === 'bn' ? 'লাইট' : 'Light'}</span>
                 </>
               ) : (
                 <>
                   <Moon className="w-3.5 h-3.5 text-indigo-600" />
-                  <span className="font-bold text-gray-700">ডার্ক</span>
+                  <span className="font-bold text-gray-700">{language === 'bn' ? 'ডার্ক' : 'Dark'}</span>
                 </>
               )}
             </button>
 
-            {/* Language Switcher */}
+            {/* Language Switcher (Customer only) */}
             <button
               onClick={toggleLanguage}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border border-[#007A3D]/40 text-gray-800 hover:border-[#007A3D] hover:text-[#007A3D] transition-colors bg-white shadow-2xs cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border border-[#007A3D]/40 dark:border-emerald-700/60 text-gray-800 dark:text-gray-100 hover:border-[#007A3D] hover:text-[#007A3D] transition-colors bg-white dark:bg-[#141f17] shadow-2xs cursor-pointer"
               title="Toggle Language"
             >
-              <Globe className="w-3.5 h-3.5 text-[#007A3D]" />
+              <Globe className="w-3.5 h-3.5 text-[#007A3D] dark:text-emerald-400" />
               <span className="font-bold">{language === 'bn' ? 'বাংলা' : 'English'}</span>
             </button>
           </div>

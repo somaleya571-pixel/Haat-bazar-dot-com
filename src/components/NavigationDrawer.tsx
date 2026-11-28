@@ -35,7 +35,15 @@ interface NavigationDrawerProps {
 }
 
 export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onClose }) => {
-  const { currentPage, navigateTo, language, orders, theme, setTheme, officialContact } = useShop();
+  const {
+    currentPage,
+    navigateTo,
+    customerLanguage: language,
+    orders,
+    customerTheme: theme,
+    setCustomerTheme: setTheme,
+    officialContact,
+  } = useShop();
 
   if (!isOpen) return null;
 

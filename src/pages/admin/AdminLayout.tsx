@@ -55,12 +55,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     couriers,
     tickets,
     navigateTo,
-    language,
-    toggleLanguage,
+    adminLanguage,
+    toggleAdminLanguage,
     logoutAdmin,
     showToast,
-    theme,
-    toggleTheme,
+    adminTheme,
+    toggleAdminTheme,
   } = useShop();
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -68,7 +68,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [currentTimeStr, setCurrentTimeStr] = useState('');
 
-  const isBn = language === 'bn';
+  const isBn = adminLanguage === 'bn';
 
   useEffect(() => {
     const updateTime = () => {
@@ -286,19 +286,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               <span>{adminProfile.status}</span>
             </button>
 
-            {/* Theme Toggle Button (Light Mode / Dark Mode — matching customer page) */}
+            {/* Theme Toggle Button (Independent Admin Light/Dark Mode) */}
             <button
               type="button"
-              onClick={toggleTheme}
+              onClick={toggleAdminTheme}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border border-slate-300 dark:border-emerald-800/70 hover:border-[#007A3D] dark:hover:border-emerald-500 text-slate-800 dark:text-slate-100 transition-colors bg-white dark:bg-[#1a271e] shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
               title={
-                theme === 'dark'
+                adminTheme === 'dark'
                   ? isBn ? 'লাইট মোড করুন' : 'Switch to Light Mode'
                   : isBn ? 'ডার্ক মোড করুন' : 'Switch to Dark Mode'
               }
-              aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={adminTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
-              {theme === 'dark' ? (
+              {adminTheme === 'dark' ? (
                 <>
                   <Sun className="w-3.5 h-3.5 text-amber-400" />
                   <span className="font-bold text-amber-400">{isBn ? 'লাইট' : 'Light'}</span>
@@ -311,13 +311,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               )}
             </button>
 
-            {/* Language Switcher Button (Matching customer page) */}
+            {/* Language Switcher Button (Independent Admin Language) */}
             <button
               type="button"
-              onClick={toggleLanguage}
+              onClick={toggleAdminLanguage}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border border-[#007A3D]/40 dark:border-emerald-700/60 text-slate-800 dark:text-slate-100 hover:border-[#007A3D] hover:text-[#007A3D] dark:hover:text-emerald-400 transition-colors bg-white dark:bg-[#1a271e] shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
               title={isBn ? 'ভাষা পরিবর্তন করুন (English)' : 'Switch Language (বাংলা)'}
-              aria-label="Toggle Language"
+              aria-label="Toggle Admin Language"
             >
               <Globe className="w-3.5 h-3.5 text-[#007A3D] dark:text-emerald-400" />
               <span className="font-bold">{isBn ? 'বাংলা' : 'English'}</span>
@@ -524,10 +524,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             <div className="px-3 py-2 border-b border-slate-100 dark:border-[#27392c] flex items-center gap-2">
               <button
                 type="button"
-                onClick={toggleTheme}
+                onClick={toggleAdminTheme}
                 className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-[#27392c] bg-slate-50 dark:bg-[#1a271e] text-slate-800 dark:text-slate-100 cursor-pointer"
               >
-                {theme === 'dark' ? (
+                {adminTheme === 'dark' ? (
                   <>
                     <Sun className="w-3.5 h-3.5 text-amber-400" />
                     <span>{isBn ? 'লাইট মোড' : 'Light Mode'}</span>
@@ -541,7 +541,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               </button>
               <button
                 type="button"
-                onClick={toggleLanguage}
+                onClick={toggleAdminLanguage}
                 className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-[#27392c] bg-slate-50 dark:bg-[#1a271e] text-slate-800 dark:text-slate-100 cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5 text-[#006B35] dark:text-emerald-400" />

@@ -9,6 +9,7 @@ export interface CustomerPrivacyPreferences {
   personalizedRecommendations: boolean;
   marketingCookies: boolean;
   orderSmsAlerts: boolean;
+  orderWhatsappAlerts: boolean;
   promotionalEmails: boolean;
   whatsappPromos: boolean;
   saveLocationHistory: boolean;
@@ -22,6 +23,7 @@ export const DEFAULT_PRIVACY_PREFERENCES: CustomerPrivacyPreferences = {
   personalizedRecommendations: true,
   marketingCookies: false,
   orderSmsAlerts: true,
+  orderWhatsappAlerts: true,
   promotionalEmails: true,
   whatsappPromos: false,
   saveLocationHistory: true,

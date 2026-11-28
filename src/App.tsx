@@ -31,7 +31,16 @@ import { WelcomeRegisterPage } from './pages/WelcomeRegisterPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 
 // Footer component for Customer Storefront
-import { Phone, ShieldCheck } from 'lucide-react';
+import {
+  Phone,
+  BellRing,
+  CheckCircle2,
+  MessageCircle,
+  Truck,
+  X,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 
 const Footer: React.FC = () => {
   const { navigateTo, officialContact } = useShop();
@@ -73,8 +82,16 @@ const Footer: React.FC = () => {
 };
 
 const MainContent: React.FC = () => {
-  const { currentPage, navigateTo, toastMessage } = useShop();
+  const {
+    currentPage,
+    navigateTo,
+    toastMessage,
+    customerLanguage,
+    orderDispatchAlert,
+    dismissOrderDispatchAlert,
+  } = useShop();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isDispatchAlertExpanded, setIsDispatchAlertExpanded] = useState(true);
 
   // Sync /owner path with admin page
   useEffect(() => {
@@ -183,10 +200,120 @@ const MainContent: React.FC = () => {
         onClose={() => setIsDrawerOpen(false)}
       />
 
+      {/* Interactive Toggleable On-Screen Order Notification Banner (WhatsApp + Fallback) */}
+      {orderDispatchAlert && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 sm:bottom-5 right-3 sm:right-5 left-3 sm:left-auto sm:w-[420px] z-50 bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#2e4334] rounded-2xl shadow-2xl overflow-hidden"
+        >
+          <div className="px-4 py-3 bg-[#007A3D] text-white flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {orderDispatchAlert.deliveredVia === 'whatsapp' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-200" />
+              ) : (
+                <BellRing className="w-4 h-4 shrink-0 text-amber-200" />
+              )}
+              <span className="text-xs font-bold truncate">
+                {orderDispatchAlert.deliveredVia === 'whatsapp'
+                  ? customerLanguage === 'bn'
+                    ? `হোয়াটসঅ্যাপে অর্ডার আপডেট পাঠানো হয়েছে (${orderDispatchAlert.orderId})`
+                    : `WhatsApp Order Update Sent (${orderDispatchAlert.orderId})`
+                  : customerLanguage === 'bn'
+                  ? `অর্ডার নোটিফিকেশন (${orderDispatchAlert.orderId})`
+                  : `Order Notification (${orderDispatchAlert.orderId})`}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsDispatchAlertExpanded((prev) => !prev)}
+                className="p-1 rounded-lg hover:bg-white/20 text-white cursor-pointer"
+                aria-label={isDispatchAlertExpanded ? 'Collapse notification' : 'Expand notification'}
+              >
+                {isDispatchAlertExpanded ? (
+                  <ChevronDown className="w-4 h-4" />
+                ) : (
+                  <ChevronUp className="w-4 h-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={dismissOrderDispatchAlert}
+                className="p-1 rounded-lg hover:bg-white/20 text-white cursor-pointer"
+                aria-label="Close notification"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {isDispatchAlertExpanded && (
+            <div className="p-4 space-y-3 text-xs">
+              <p className="text-slate-700 dark:text-slate-200 leading-relaxed font-medium">
+                {customerLanguage === 'bn'
+                  ? orderDispatchAlert.reasonBn
+                  : orderDispatchAlert.reasonEn}
+              </p>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#1a271e] border border-slate-200 dark:border-[#27392c] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {customerLanguage === 'bn' ? 'সম্ভাব্য ডেলিভারি:' : 'Estimated Delivery:'}
+                  </span>
+                  <span className="font-bold text-[#007A3D] dark:text-emerald-400">
+                    {customerLanguage === 'bn'
+                      ? orderDispatchAlert.estimatedDeliveryBn
+                      : orderDispatchAlert.estimatedDeliveryEn}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {customerLanguage === 'bn' ? 'মোট মূল্য:' : 'Total Amount:'}
+                  </span>
+                  <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                    ৳{orderDispatchAlert.totalAmount.toLocaleString()}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 pt-1 border-t border-slate-200/70 dark:border-[#27392c] line-clamp-2">
+                  {orderDispatchAlert.itemsSummary}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigateTo('order-tracking', { orderId: orderDispatchAlert.orderId });
+                  }}
+                  className="flex-1 py-2 px-3 rounded-xl bg-[#007A3D] hover:bg-[#006030] text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <Truck className="w-3.5 h-3.5" />
+                  <span>{customerLanguage === 'bn' ? 'অর্ডার ট্র্যাক করুন' : 'Track Order'}</span>
+                </button>
+
+                {orderDispatchAlert.whatsappDeepLink && (
+                  <a
+                    href={orderDispatchAlert.whatsappDeepLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-2 px-3 rounded-xl border border-emerald-600/40 dark:border-emerald-700 text-[#007A3D] dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>{customerLanguage === 'bn' ? 'হোয়াটসঅ্যাপ' : 'WhatsApp'}</span>
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Interactive Toast Notifications */}
       {toastMessage && (
         <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-[#17231B] text-white px-4 py-2.5 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 backdrop-blur-xs animate-in fade-in slide-in-from-top-2 duration-200">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+          <span className="w-2 h-2 rounded-full bg-emerald-400" />
           <span>{toastMessage}</span>
         </div>
       )}
