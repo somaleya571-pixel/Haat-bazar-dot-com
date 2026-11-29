@@ -11,7 +11,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
-import { calculateEffectivePrice, formatCurrency } from '../utils/pricing';
+import { calculateEffectivePrice, formatCurrency, formatLocalizedNumber } from '../utils/pricing';
 
 export const CartPage: React.FC = () => {
   const {
@@ -46,10 +46,10 @@ export const CartPage: React.FC = () => {
             <h1 className="text-xl sm:text-2xl font-black text-gray-900">
               {language === 'bn' ? 'শপিং কার্ট (Shopping Cart)' : 'Shopping Cart'}
             </h1>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-500 tabular-nums">
               {language === 'bn'
-                ? `কার্টে মোট ${cart.length} টি অনন্য পণ্য রয়েছে`
-                : `Total ${cart.length} unique items in cart`}
+                ? `কার্টে মোট ${formatLocalizedNumber(cart.length, language)} টি অনন্য পণ্য রয়েছে`
+                : `Total ${formatLocalizedNumber(cart.length, language)} unique items in cart`}
             </p>
           </div>
         </div>
@@ -105,12 +105,16 @@ export const CartPage: React.FC = () => {
                     <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span>
                       {isFreeDelivery
-                        ? 'অভিনন্দন! আপনি পাচ্ছেন ফ্রি হোম ডেলিভারি!'
-                        : `আর মাত্র ৳${remainingForFree} টাকার পণ্য যোগ করলেই ফ্রি ডেলিভারি!`}
+                        ? language === 'bn'
+                          ? 'অভিনন্দন! আপনি পাচ্ছেন ফ্রি হোম ডেলিভারি!'
+                          : 'Congratulations! You get Free Home Delivery!'
+                        : language === 'bn'
+                          ? `আর মাত্র ${formatCurrency(remainingForFree, language)} টাকার পণ্য যোগ করলেই ফ্রি ডেলিভারি!`
+                          : `Add ${formatCurrency(remainingForFree, language)} more for Free Delivery!`}
                     </span>
                   </div>
-                  <span className="font-mono text-emerald-700 font-bold">
-                    {freeProgressPct}%
+                  <span className="font-mono text-emerald-700 font-bold tabular-nums">
+                    {formatLocalizedNumber(freeProgressPct, language)}%
                   </span>
                 </div>
                 <div className="w-full bg-emerald-200/60 rounded-full h-2 overflow-hidden">
@@ -203,8 +207,8 @@ export const CartPage: React.FC = () => {
                         >
                           <Minus className="w-3 h-3" />
                         </button>
-                        <span className="w-7 sm:w-8 text-center font-bold text-xs font-mono">
-                          {item.quantity}
+                        <span className="min-w-[2.25rem] px-1 text-center font-bold text-xs font-mono tabular-nums">
+                          {formatLocalizedNumber(item.quantity, language)}
                         </span>
                         <button
                           onClick={() => updateCartQuantity(item.productId, item.quantity + 1)}
@@ -216,7 +220,7 @@ export const CartPage: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <span className="font-black text-sm text-gray-900">
+                        <span className="font-extrabold text-sm text-gray-900 tabular-nums">
                           {formatCurrency(itemTotal, language)}
                         </span>
                         <button
@@ -241,16 +245,16 @@ export const CartPage: React.FC = () => {
                 {language === 'bn' ? 'অর্ডার সারাংশ (Order Summary)' : 'Order Summary'}
               </h2>
 
-              <div className="space-y-2 text-xs">
+              <div className="space-y-2 text-xs tabular-nums">
                 <div className="flex justify-between text-gray-600">
                   <span>পণ্যের মূল্য (Subtotal):</span>
-                  <span className="font-bold text-gray-900">
+                  <span className="font-bold text-gray-900 tabular-nums">
                     {formatCurrency(cartTotals.subtotal, language)}
                   </span>
                 </div>
 
                 {cartTotals.couponDiscount > 0 && (
-                  <div className="flex justify-between text-emerald-600 font-semibold">
+                  <div className="flex justify-between text-emerald-600 font-semibold tabular-nums">
                     <span>কুপন ছাড় (Discount):</span>
                     <span>- {formatCurrency(cartTotals.couponDiscount, language)}</span>
                   </div>
@@ -259,7 +263,7 @@ export const CartPage: React.FC = () => {
                 <div className="flex justify-between text-gray-600">
                   <div className="flex flex-col">
                     <span>ডেলিভারি চার্জ:</span>
-                    <span className="text-[10px] text-gray-400">
+                    <span className="text-[11px] text-gray-500">
                       {customer.district || 'ঢাকা'}
                       {customer.upazila ? `, ${customer.upazila}` : ''} •{' '}
                       {language === 'bn'
@@ -268,7 +272,7 @@ export const CartPage: React.FC = () => {
                     </span>
                   </div>
                   <span
-                    className={`font-bold ${
+                    className={`font-bold tabular-nums ${
                       cartTotals.deliveryCharge === 0 ? 'text-emerald-600' : 'text-gray-900'
                     }`}
                   >
@@ -282,7 +286,7 @@ export const CartPage: React.FC = () => {
 
                 <div className="pt-3 border-t border-gray-200 flex justify-between items-baseline">
                   <span className="font-bold text-sm text-gray-900">সর্বমোট (Total):</span>
-                  <span className="text-xl font-black text-[#007A3D]">
+                  <span className="text-xl font-extrabold text-[#007A3D] tabular-nums tracking-tight">
                     {formatCurrency(cartTotals.total, language)}
                   </span>
                 </div>

@@ -20,7 +20,7 @@ import {
   ORDER_TRACKING_STAGES_BN,
   getOrderCancellationStatus,
 } from '../utils/order';
-import { formatCurrency } from '../utils/pricing';
+import { formatCurrency, formatLocalizedNumber, toBengaliDigits } from '../utils/pricing';
 
 export const OrderTrackingPage: React.FC = () => {
   const {
@@ -103,7 +103,11 @@ export const OrderTrackingPage: React.FC = () => {
             className="text-xs font-bold text-white bg-[#007A3D] px-3.5 py-2 rounded-xl hover:bg-[#006030] shadow-xs transition-colors flex items-center gap-1.5"
           >
             <PhoneCall className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">রাইডার সহায়তা ({officialContact.hotline})</span>
+            <span className="hidden sm:inline tabular-nums">
+              {language === 'bn'
+                ? `রাইডার সহায়তা (${toBengaliDigits(officialContact.hotline)})`
+                : `Rider Support (${officialContact.hotline})`}
+            </span>
           </a>
         </div>
       </div>
@@ -228,7 +232,7 @@ export const OrderTrackingPage: React.FC = () => {
                         {isDone ? (
                           <CheckCircle2 className="w-4 h-4" />
                         ) : (
-                          <span>{idx + 1}</span>
+                          <span>{formatLocalizedNumber(idx + 1, language)}</span>
                         )}
                       </div>
 
@@ -282,7 +286,9 @@ export const OrderTrackingPage: React.FC = () => {
                 {activeOrder.items.map((i) => (
                   <div key={i.productId} className="flex justify-between text-gray-700">
                     <span className="truncate pr-2">{i.nameBn || i.name}</span>
-                    <span className="font-bold shrink-0">{i.quantity} টি</span>
+                    <span className="font-bold shrink-0 tabular-nums">
+                      {formatLocalizedNumber(i.quantity, language)} {language === 'bn' ? 'টি' : 'pcs'}
+                    </span>
                   </div>
                 ))}
               </div>

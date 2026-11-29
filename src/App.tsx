@@ -9,9 +9,8 @@ import { BrandingBanner } from './components/BrandingBanner';
 // Customer Pages
 import { HomePage } from './pages/HomePage';
 import { CategoriesPage } from './pages/CategoriesPage';
-import { SearchResultsPage } from './pages/SearchResultsPage';
 import { ProductDetailsPage } from './pages/ProductDetailsPage';
-import { WishlistPage } from './pages/WishlistPage';
+import { SavedItemsPage } from './pages/SavedItemsPage';
 import { CartPage } from './pages/CartPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { DeliveryAddressPage } from './pages/DeliveryAddressPage';
@@ -32,9 +31,10 @@ import { AdminDashboardPage } from './pages/AdminDashboardPage';
 
 // Footer component for Customer Storefront
 import { Phone } from 'lucide-react';
+import { toBengaliDigits } from './utils/pricing';
 
 const Footer: React.FC = () => {
-  const { navigateTo, officialContact } = useShop();
+  const { navigateTo, officialContact, language } = useShop();
 
   return (
     <footer className="bg-white dark:bg-[#141f17] border-t border-gray-200 dark:border-gray-800 mt-12 mb-16 text-xs text-gray-600 dark:text-gray-400">
@@ -48,8 +48,9 @@ const Footer: React.FC = () => {
             <p>দেশীয় পণ্য গ্রহণ করুন, নিজের স্বাস্থ্য ও পরিবারকে সুস্থ রাখুন।</p>
             <div className="flex items-center justify-center sm:justify-start gap-1.5 text-[#006B35] font-bold mt-0.5">
               <Phone className="w-3.5 h-3.5" />
-              <a href={`tel:${officialContact.hotline.replace(/\s+/g, '')}`} className="hover:underline">
-                হটলাইন: {officialContact.hotline}
+              <a href={`tel:${officialContact.hotline.replace(/\s+/g, '')}`} className="hover:underline tabular-nums">
+                {language === 'bn' ? 'হটলাইন:' : 'Hotline:'}{' '}
+                {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
               </a>
             </div>
           </div>
@@ -121,12 +122,10 @@ const MainContent: React.FC = () => {
         return <HomePage />;
       case 'categories':
         return <CategoriesPage />;
-      case 'search':
-        return <SearchResultsPage />;
       case 'product-details':
         return <ProductDetailsPage />;
-      case 'wishlist':
-        return <WishlistPage />;
+      case 'saved-items':
+        return <SavedItemsPage />;
       case 'cart':
         return <CartPage />;
       case 'checkout':

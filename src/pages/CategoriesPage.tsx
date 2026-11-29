@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { INITIAL_CATEGORIES } from '../data/mockData';
 import { ProductCard } from '../components/ProductCard';
 import { matchesCategoryFilter } from '../utils/productDiscovery';
+import { formatLocalizedNumber } from '../utils/pricing';
 
 export const CategoriesPage: React.FC = () => {
   const { products, pageParams, navigateTo, language } = useShop();
@@ -11,6 +12,12 @@ export const CategoriesPage: React.FC = () => {
   const [activeCategory, setActiveCategory] = useState<string>(
     pageParams.category || 'all'
   );
+
+  useEffect(() => {
+    if (pageParams.category) {
+      setActiveCategory(pageParams.category);
+    }
+  }, [pageParams.category]);
 
   const filteredProducts =
     activeCategory === 'all'
@@ -34,17 +41,12 @@ export const CategoriesPage: React.FC = () => {
               {language === 'bn' ? 'সকল ক্যাটাগরি (All Categories)' : 'All Product Categories'}
             </h1>
             <p className="text-xs text-gray-500">
-              {language === 'bn' ? '৯টি সুনির্দিষ্ট ডিপার্টমেন্ট থেকে পণ্য বাছাই করুন' : 'Browse through 9 essential departments'}
+              {language === 'bn'
+                ? `${formatLocalizedNumber(INITIAL_CATEGORIES.length, language)}টি সুনির্দিষ্ট ডিপার্টমেন্ট থেকে পণ্য বাছাই করুন`
+                : `Browse through ${INITIAL_CATEGORIES.length} essential departments`}
             </p>
           </div>
         </div>
-
-        <button
-          onClick={() => navigateTo('search')}
-          className="text-xs font-bold text-[#007A3D] bg-emerald-50 px-3 py-1.5 rounded-full border border-[#007A3D]/20 hover:bg-emerald-100 transition-colors"
-        >
-          {language === 'bn' ? 'ফিল্টার করুন' : 'Advanced Filters'}
-        </button>
       </div>
 
       {/* Category Pills / Slider */}
@@ -57,7 +59,7 @@ export const CategoriesPage: React.FC = () => {
               : 'bg-white text-gray-700 border border-gray-200 hover:border-gray-300'
           }`}
         >
-          {language === 'bn' ? 'সব পণ্য (All)' : 'All Products'} ({products.length})
+          {language === 'bn' ? 'সব পণ্য (All)' : 'All Products'} ({formatLocalizedNumber(products.length, language)})
         </button>
 
         {INITIAL_CATEGORIES.map((cat) => {
@@ -80,7 +82,7 @@ export const CategoriesPage: React.FC = () => {
                   isSelected ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
                 }`}
               >
-                {count}
+                {formatLocalizedNumber(count, language)}
               </span>
             </button>
           );
@@ -110,8 +112,8 @@ export const CategoriesPage: React.FC = () => {
                     {language === 'bn' ? cat.nameBn : cat.name}
                   </h3>
                   <p className="text-xs text-gray-400 font-medium">{cat.name}</p>
-                  <span className="text-[11px] text-emerald-600 font-semibold inline-block mt-0.5">
-                    {count} {language === 'bn' ? 'টি আইটেম' : 'items'}
+                  <span className="text-[11px] text-emerald-600 font-semibold inline-block mt-0.5 tabular-nums">
+                    {formatLocalizedNumber(count, language)} {language === 'bn' ? 'টি আইটেম' : 'items'}
                   </span>
                 </div>
               </div>
@@ -133,8 +135,8 @@ export const CategoriesPage: React.FC = () => {
                 ? `${activeCategory} বিভাগের পণ্য`
                 : `Products in ${activeCategory}`}
             </h2>
-            <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full font-mono">
-              {filteredProducts.length}
+            <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full font-mono tabular-nums">
+              {formatLocalizedNumber(filteredProducts.length, language)}
             </span>
           </div>
         </div>

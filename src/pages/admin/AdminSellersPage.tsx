@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { Seller } from '../../types';
+import { formatCurrency, formatLocalizedNumber } from '../../utils/pricing';
 
 export const AdminSellersPage: React.FC = () => {
   const {
@@ -30,6 +31,7 @@ export const AdminSellersPage: React.FC = () => {
     deleteSeller,
     websiteSettings,
     updateWebsiteSettings,
+    adminLanguage,
     showToast,
   } = useShop();
 
@@ -157,7 +159,9 @@ export const AdminSellersPage: React.FC = () => {
             />
             <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           </div>
-          <span className="text-gray-500 font-bold">মোট সেলার: {sellers.length} জন</span>
+          <span className="text-gray-500 font-bold">
+            মোট সেলার: {formatLocalizedNumber(sellers.length, adminLanguage)} জন
+          </span>
         </div>
 
         <div className="divide-y divide-gray-100 overflow-x-auto">
@@ -186,14 +190,19 @@ export const AdminSellersPage: React.FC = () => {
                   <td className="py-3.5">
                     <span className="inline-flex items-center gap-1 font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md">
                       <Star className="w-3 h-3 fill-amber-400" />
-                      <span>{seller.rating}</span>
+                      <span>
+                        {formatLocalizedNumber(seller.rating, adminLanguage, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        })}
+                      </span>
                     </span>
                   </td>
                   <td className="py-3.5 font-bold font-mono text-gray-800">
-                    {seller.productsCount} টি
+                    {formatLocalizedNumber(seller.productsCount, adminLanguage)} টি
                   </td>
                   <td className="py-3.5 font-bold text-[#006B35] font-mono text-sm">
-                    ৳{seller.totalSales.toLocaleString()}
+                    {formatCurrency(seller.totalSales, adminLanguage)}
                   </td>
                   <td className="py-3.5">
                     <input
@@ -387,20 +396,29 @@ export const AdminSellersPage: React.FC = () => {
             <div className="space-y-2 p-3 bg-gray-50 rounded-2xl border border-gray-200">
               <div className="flex justify-between">
                 <span className="text-gray-500">মোট বিক্রয়:</span>
-                <span className="font-mono font-bold text-gray-900">৳{selectedSeller.totalSales.toLocaleString()}</span>
+                <span className="font-mono font-bold text-gray-900">
+                  {formatCurrency(selectedSeller.totalSales, adminLanguage)}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-500">মোট সম্পন্ন অর্ডার:</span>
-                <span className="font-mono font-bold text-gray-900">{selectedSeller.totalOrders} টি</span>
+                <span className="font-mono font-bold text-gray-900">
+                  {formatLocalizedNumber(selectedSeller.totalOrders, adminLanguage)} টি
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-500">কমিশন হার:</span>
-                <span className="font-mono font-bold text-emerald-800">{selectedSeller.commissionRate}%</span>
+                <span className="font-mono font-bold text-emerald-800">
+                  {formatLocalizedNumber(selectedSeller.commissionRate, adminLanguage)}%
+                </span>
               </div>
               <div className="flex justify-between pt-1 border-t border-gray-200">
                 <span className="text-gray-700 font-bold">প্ল্যাটফর্মের অর্জিত কমিশন:</span>
                 <span className="font-mono font-bold text-[#006B35]">
-                  ৳{Math.round((selectedSeller.totalSales * selectedSeller.commissionRate) / 100).toLocaleString()}
+                  {formatCurrency(
+                    Math.round((selectedSeller.totalSales * selectedSeller.commissionRate) / 100),
+                    adminLanguage
+                  )}
                 </span>
               </div>
             </div>

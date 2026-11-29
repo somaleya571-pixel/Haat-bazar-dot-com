@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
+import { toBengaliDigits } from '../utils/pricing';
 
 type HelpTopic = 'all' | 'order' | 'payment' | 'delivery' | 'return' | 'privacy';
 
@@ -346,9 +347,9 @@ export const HelpCenterPage: React.FC = () => {
           <h4 className="font-bold text-sm text-slate-900 dark:text-slate-100">
             {isBn ? 'আপনার সমস্যার সমাধান পাননি?' : 'Still need assistance?'}
           </h4>
-          <p className="text-xs text-emerald-800 dark:text-emerald-300">
+          <p className="text-xs text-emerald-800 dark:text-emerald-300 tabular-nums">
             {isBn
-              ? `হটলাইন (${officialContact.hotline}) অথবা কাস্টমার কেয়ারের সাথে সরাসরি কথা বলুন।`
+              ? `হটলাইন (${toBengaliDigits(officialContact.hotline)}) অথবা কাস্টমার কেয়ারের সাথে সরাসরি কথা বলুন।`
               : `Contact our Customer Care hotline (${officialContact.hotline}) or open a support ticket.`}
           </p>
         </div>

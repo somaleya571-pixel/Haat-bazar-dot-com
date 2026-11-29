@@ -3,7 +3,6 @@ import {
   X,
   Home,
   Grid,
-  Search,
   FileText,
   Heart,
   ShoppingCart,
@@ -31,6 +30,7 @@ import {
 import { useShop } from '../context/ShopContext';
 import { PageId } from '../types';
 import { BrandLogo } from './BrandLogo';
+import { toBengaliDigits } from '../utils/pricing';
 
 interface NavigationDrawerProps {
   isOpen: boolean;
@@ -91,14 +91,6 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
       iconBg: 'bg-gradient-to-br from-teal-500 to-emerald-600',
     },
     {
-      id: 'search',
-      titleBn: 'পণ্য অনুসন্ধান ও ফিল্টার',
-      subtitleBn: 'স্মার্ট সার্চ ও মূল্য ফিল্টার',
-      titleEn: 'Search & Filters',
-      icon: <Search className="w-4 h-4 text-white" />,
-      iconBg: 'bg-gradient-to-br from-cyan-600 to-blue-600',
-    },
-    {
       id: 'product-details',
       titleBn: 'পণ্যের বিস্তারিত বিবরণ',
       subtitleBn: 'গুণগত মান, মেয়াদ ও স্টক তথ্য',
@@ -107,10 +99,10 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
       iconBg: 'bg-gradient-to-br from-blue-600 to-indigo-600',
     },
     {
-      id: 'wishlist',
-      titleBn: 'পছন্দের তালিকা (উইশলিস্ট)',
+      id: 'saved-items',
+      titleBn: 'সংরক্ষিত পণ্য (Saved Items)',
       subtitleBn: 'আপনার সংরক্ষিত প্রিয় সামগ্রী',
-      titleEn: 'Wishlist',
+      titleEn: 'Saved Items',
       icon: <Heart className="w-4 h-4 text-white" />,
       iconBg: 'bg-gradient-to-br from-rose-500 to-red-600',
     },
@@ -340,7 +332,11 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
             className="flex items-center justify-center gap-2 w-full py-2 bg-[#007A3D] hover:bg-[#006030] text-white rounded-lg text-xs font-bold transition-colors shadow-2xs"
           >
             <PhoneCall className="w-4 h-4" />
-            <span>সরাসরি কল করুন: {officialContact.hotline}</span>
+            <span className="tabular-nums">
+              {language === 'bn'
+                ? `সরাসরি কল করুন: ${toBengaliDigits(officialContact.hotline)}`
+                : `Call Hotline: ${officialContact.hotline}`}
+            </span>
           </a>
         </div>
       </div>

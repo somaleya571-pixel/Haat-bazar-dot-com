@@ -2,14 +2,20 @@ import React from 'react';
 import { Heart, ShoppingCart, Star, Calendar, CheckCircle, Truck } from 'lucide-react';
 import { Product } from '../types';
 import { useShop } from '../context/ShopContext';
-import { calculateEffectivePrice, formatCurrency, isProductExpired, getDaysUntilExpiry } from '../utils/pricing';
+import {
+  calculateEffectivePrice,
+  formatCurrency,
+  formatLocalizedNumber,
+  isProductExpired,
+  getDaysUntilExpiry,
+} from '../utils/pricing';
 
 interface ProductCardProps {
   product: Product;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
-  const { navigateTo, language, addToCart, isInWishlist, toggleWishlist } = useShop();
+  const { navigateTo, language, addToCart, isInSavedItems, toggleSavedItem } = useShop();
 
   const priceInfo = calculateEffectivePrice(
     product.regularPrice,
@@ -20,7 +26,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   const isExpired = isProductExpired(product.expiryDate);
   const daysLeft = getDaysUntilExpiry(product.expiryDate);
-  const inWishlist = isInWishlist(product.id);
+  const inSavedItems = isInSavedItems(product.id);
 
   const handleCardClick = () => {
     navigateTo('product-details', { productId: product.id });
@@ -30,25 +36,26 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     <div className="group bg-white rounded-2xl border border-gray-200/90 hover:border-[#007A3D]/50 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col overflow-hidden relative">
       {/* Discount Badge */}
       {priceInfo.isDiscountActive && priceInfo.discountPercentage > 0 && (
-        <span className="absolute top-2.5 left-2.5 z-10 bg-[#e11d48] text-white text-[11px] font-black px-2 py-0.5 rounded-md shadow-xs">
-          -{priceInfo.discountPercentage}% {language === 'bn' ? 'ছাড়' : 'OFF'}
+        <span className="absolute top-2.5 left-2.5 z-10 bg-[#e11d48] text-white text-[11px] font-extrabold tabular-nums px-2 py-0.5 rounded-md shadow-xs">
+          -{formatLocalizedNumber(priceInfo.discountPercentage, language)}% {language === 'bn' ? 'ছাড়' : 'OFF'}
         </span>
       )}
 
-      {/* Wishlist Button */}
+      {/* Save Item Button */}
       <button
         onClick={(e) => {
           e.stopPropagation();
-          toggleWishlist(product.id);
+          toggleSavedItem(product.id);
         }}
-        className={`absolute top-2.5 right-2.5 z-10 p-1.5 rounded-full backdrop-blur-xs transition-colors shadow-xs ${
-          inWishlist
+        className={`absolute top-2.5 right-2.5 z-10 p-1.5 rounded-full backdrop-blur-xs transition-colors shadow-xs cursor-pointer ${
+          inSavedItems
             ? 'bg-rose-50 text-rose-600 border border-rose-200'
-            : 'bg-white/90 text-gray-400 hover:text-rose-500 hover:bg-white'
+            : 'bg-white/90 text-gray-500 hover:text-rose-500 hover:bg-white'
         }`}
-        aria-label="Toggle Wishlist"
+        aria-label={language === 'bn' ? 'সংরক্ষিত পণ্যে যোগ বা অপসারণ করুন' : 'Toggle Saved Items'}
+        title={language === 'bn' ? 'সংরক্ষিত পণ্য' : 'Save Item'}
       >
-        <Heart className={`w-4 h-4 ${inWishlist ? 'fill-rose-500' : ''}`} />
+        <Heart className={`w-4 h-4 ${inSavedItems ? 'fill-rose-500' : ''}`} />
       </button>
 
       {/* Image Container */}
@@ -98,21 +105,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           </h3>
 
           {/* Unit / Weight */}
-          <p className="text-[11px] text-gray-500 mt-0.5">{product.unit}</p>
+          <p className="text-[11px] text-gray-600 mt-0.5 tabular-nums">{product.unit}</p>
 
           {/* Expiry Date Display */}
-          <div className="flex items-center gap-1 text-[10px] text-gray-500 mt-1.5">
-            <Calendar className="w-3 h-3 text-emerald-600" />
+          <div className="flex items-center gap-1 text-[11px] text-gray-500 mt-1.5 tabular-nums">
+            <Calendar className="w-3 h-3 text-emerald-600 shrink-0" />
             <span>
               {language === 'bn' ? 'মেয়াদ:' : 'Exp:'}{' '}
-              {new Date(product.expiryDate).toLocaleDateString('en-GB', {
+              {new Date(product.expiryDate).toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-GB', {
                 month: 'short',
                 year: 'numeric',
               })}
             </span>
             {daysLeft <= 30 && !isExpired && (
-              <span className="text-amber-600 font-bold ml-1">
-                ({daysLeft} {language === 'bn' ? 'দিন বাকি' : 'days left'})
+              <span className="text-amber-600 font-bold ml-1 tabular-nums">
+                ({formatLocalizedNumber(daysLeft, language)} {language === 'bn' ? 'দিন বাকি' : 'days left'})
               </span>
             )}
             {isExpired && (
@@ -123,15 +130,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           </div>
 
           {/* Rating */}
-          <div className="flex items-center gap-1.5 mt-2">
+          <div className="flex items-center gap-1.5 mt-2 tabular-nums">
             <div className="flex items-center text-amber-500">
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span className="text-xs font-bold text-gray-800 ml-1">
-                {product.rating.toFixed(1)}
+              <span className="text-xs font-bold text-gray-800 ml-1 tabular-nums">
+                {formatLocalizedNumber(product.rating, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
               </span>
             </div>
-            <span className="text-[11px] text-gray-400">({product.reviewCount})</span>
-            <span className="text-emerald-600 text-[10px] flex items-center gap-0.5 ml-auto">
+            <span className="text-[11px] text-gray-500 tabular-nums">
+              ({formatLocalizedNumber(product.reviewCount, language)})
+            </span>
+            <span className="text-emerald-600 text-[11px] flex items-center gap-0.5 ml-auto">
               <CheckCircle className="w-3 h-3" />
               <span>{language === 'bn' ? 'খাঁটি' : 'Pure'}</span>
             </span>
@@ -140,19 +149,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
         {/* Price & Action Button */}
         <div className="pt-3 mt-2 border-t border-gray-100 flex items-center justify-between gap-2">
-          <div className="flex flex-col">
+          <div className="flex flex-col tabular-nums">
             <div className="flex items-baseline gap-1.5">
-              <span className="text-base sm:text-lg font-black text-[#007A3D]">
+              <span className="text-base sm:text-lg font-extrabold text-[#007A3D] tabular-nums tracking-tight">
                 {formatCurrency(priceInfo.effectivePrice, language)}
               </span>
               {priceInfo.isDiscountActive && priceInfo.effectivePrice < priceInfo.regularPrice && (
-                <span className="text-xs text-gray-400 line-through">
+                <span className="text-xs text-gray-400 line-through tabular-nums">
                   {formatCurrency(priceInfo.regularPrice, language)}
                 </span>
               )}
             </div>
             {priceInfo.savings > 0 && (
-              <span className="text-[10px] text-emerald-600 font-bold">
+              <span className="text-[11px] text-emerald-600 font-bold tabular-nums">
                 {language === 'bn'
                   ? `সাশ্রয় ${formatCurrency(priceInfo.savings, language)}`
                   : `Save ${formatCurrency(priceInfo.savings, language)}`}

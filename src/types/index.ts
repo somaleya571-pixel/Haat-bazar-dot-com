@@ -1,9 +1,8 @@
 export type PageId =
   | 'home'
   | 'categories'
-  | 'search'
   | 'product-details'
-  | 'wishlist'
+  | 'saved-items'
   | 'cart'
   | 'checkout'
   | 'delivery-address'

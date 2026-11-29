@@ -14,6 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
+import { formatLocalizedNumber, toBengaliDigits } from '../utils/pricing';
 
 export const CustomerServicePage: React.FC = () => {
   const { customer, tickets, createTicket, replyToTicket, navigateTo, language, showToast, officialContact } = useShop();
@@ -97,11 +98,11 @@ export const CustomerServicePage: React.FC = () => {
           <span className="text-xs font-semibold text-emerald-200 uppercase tracking-wider">
             সরাসরি হটলাইন সাপোর্ট
           </span>
-          <h2 className="text-2xl font-black text-yellow-300 font-mono tracking-wide">
-            {officialContact.hotline}
+          <h2 className="text-2xl font-black text-yellow-300 font-mono tracking-wide tabular-nums">
+            {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
           </h2>
-          <p className="text-xs text-emerald-100">
-            {officialContact.supportHours}
+          <p className="text-xs text-emerald-100 tabular-nums">
+            {language === 'bn' ? toBengaliDigits(officialContact.supportHours) : officialContact.supportHours}
           </p>
         </div>
 
@@ -282,8 +283,10 @@ export const CustomerServicePage: React.FC = () => {
                 অ্যাডমিন কর্তৃক প্রেরিত রিপ্লাই ও সমাধানসমূহ সরাসরি এখানে দৃশ্যমান
               </p>
             </div>
-            <span className="text-xs font-bold px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full border border-emerald-200">
-              মোট {myTickets.length} টি টিকিট
+            <span className="text-xs font-bold px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full border border-emerald-200 tabular-nums">
+              {language === 'bn'
+                ? `মোট ${formatLocalizedNumber(myTickets.length, language)} টি টিকিট`
+                : `Total ${formatLocalizedNumber(myTickets.length, language)} tickets`}
             </span>
           </div>
 

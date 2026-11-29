@@ -9,6 +9,7 @@ import {
   Home,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
+import { formatLocalizedNumber } from '../utils/pricing';
 
 export const ProductReviewsPage: React.FC = () => {
   const { reviews, submitReview, products, orders, customer, pageParams, navigateTo, language, showToast } =
@@ -147,7 +148,9 @@ export const ProductReviewsPage: React.FC = () => {
               </button>
             ))}
           </div>
-          <span className="text-xs font-bold text-amber-600">({rating} / 5)</span>
+          <span className="text-xs font-bold text-amber-600 tabular-nums">
+            ({formatLocalizedNumber(rating, language)} / {formatLocalizedNumber(5, language)})
+          </span>
         </div>
 
         <div className="space-y-1">
@@ -186,8 +189,8 @@ export const ProductReviewsPage: React.FC = () => {
       {/* Reviews List & Filter */}
       <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
-          <h3 className="font-bold text-sm text-gray-900">
-            {currentProduct?.nameBn} এর রিভিউ ({productReviews.length})
+          <h3 className="font-bold text-sm text-gray-900 tabular-nums">
+            {currentProduct?.nameBn} এর রিভিউ ({formatLocalizedNumber(productReviews.length, language)})
           </h3>
 
           {/* Rating Star Filter */}
@@ -197,13 +200,13 @@ export const ProductReviewsPage: React.FC = () => {
               <button
                 key={s}
                 onClick={() => setFilterRating(s)}
-                className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                className={`px-2 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
                   filterRating === s
                     ? 'bg-[#007A3D] text-white'
                     : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                 }`}
               >
-                {s === 0 ? 'সকল' : `${s}★`}
+                {s === 0 ? (language === 'bn' ? 'সকল' : 'All') : `${formatLocalizedNumber(s, language)}★`}
               </button>
             ))}
           </div>

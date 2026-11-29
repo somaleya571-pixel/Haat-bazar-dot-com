@@ -15,7 +15,13 @@ import {
   Share2,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
-import { calculateEffectivePrice, formatCurrency, isProductExpired, getDaysUntilExpiry } from '../utils/pricing';
+import {
+  calculateEffectivePrice,
+  formatCurrency,
+  formatLocalizedNumber,
+  isProductExpired,
+  getDaysUntilExpiry,
+} from '../utils/pricing';
 
 export const ProductDetailsPage: React.FC = () => {
   const {
@@ -24,8 +30,8 @@ export const ProductDetailsPage: React.FC = () => {
     navigateTo,
     language,
     addToCart,
-    isInWishlist,
-    toggleWishlist,
+    isInSavedItems,
+    toggleSavedItem,
     reviews,
     showToast,
   } = useShop();
@@ -59,7 +65,7 @@ export const ProductDetailsPage: React.FC = () => {
 
   const isExpired = isProductExpired(product.expiryDate);
   const daysLeft = getDaysUntilExpiry(product.expiryDate);
-  const inWishlist = isInWishlist(product.id);
+  const inSavedItems = isInSavedItems(product.id);
 
   // Filter reviews for this product
   const productReviews = reviews.filter((r) => r.productId === product.id);
@@ -97,13 +103,14 @@ export const ProductDetailsPage: React.FC = () => {
             <Share2 className="w-4 h-4" />
           </button>
           <button
-            onClick={() => toggleWishlist(product.id)}
-            className={`p-2 rounded-full border border-gray-200 bg-white transition-colors ${
-              inWishlist ? 'text-rose-600 border-rose-200 bg-rose-50' : 'text-gray-500 hover:text-rose-500'
+            onClick={() => toggleSavedItem(product.id)}
+            className={`p-2 rounded-full border border-gray-200 bg-white transition-colors cursor-pointer ${
+              inSavedItems ? 'text-rose-600 border-rose-200 bg-rose-50' : 'text-gray-500 hover:text-rose-500'
             }`}
-            title="Wishlist"
+            title={language === 'bn' ? 'সংরক্ষিত পণ্য' : 'Saved Items'}
+            aria-label="Toggle Saved Items"
           >
-            <Heart className={`w-4 h-4 ${inWishlist ? 'fill-rose-500' : ''}`} />
+            <Heart className={`w-4 h-4 ${inSavedItems ? 'fill-rose-500' : ''}`} />
           </button>
         </div>
       </div>
@@ -119,8 +126,8 @@ export const ProductDetailsPage: React.FC = () => {
               className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
             />
             {priceCalc.isDiscountActive && priceCalc.discountPercentage > 0 && (
-              <span className="absolute top-4 left-4 bg-[#e11d48] text-white text-xs font-black px-2.5 py-1 rounded-lg shadow-sm">
-                -{priceCalc.discountPercentage}% {language === 'bn' ? 'ছাড়' : 'OFF'}
+              <span className="absolute top-4 left-4 bg-[#e11d48] text-white text-xs font-black px-2.5 py-1 rounded-lg shadow-sm tabular-nums">
+                -{formatLocalizedNumber(priceCalc.discountPercentage, language)}% {language === 'bn' ? 'ছাড়' : 'OFF'}
               </span>
             )}
             {/* Subtle logo behind image */}
@@ -153,11 +160,15 @@ export const ProductDetailsPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5 text-xs font-bold">
+              <div className="flex items-center gap-1.5 text-xs font-bold tabular-nums">
                 {product.stock > 0 && !isExpired ? (
-                  <span className="text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md flex items-center gap-1">
+                  <span className="text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md flex items-center gap-1 tabular-nums">
                     <Check className="w-3.5 h-3.5" />
-                    <span>{language === 'bn' ? `স্টক আছে (${product.stock} টি)` : `In Stock (${product.stock})`}</span>
+                    <span>
+                      {language === 'bn'
+                        ? `স্টক আছে (${formatLocalizedNumber(product.stock, language)} টি)`
+                        : `In Stock (${formatLocalizedNumber(product.stock, language)})`}
+                    </span>
                   </span>
                 ) : (
                   <span className="text-rose-600 bg-rose-50 px-2.5 py-0.5 rounded-md font-bold">
@@ -171,43 +182,45 @@ export const ProductDetailsPage: React.FC = () => {
             <h1 className="text-xl sm:text-2xl font-black text-gray-900 leading-snug">
               {language === 'bn' ? product.nameBn : product.name}
             </h1>
-            <p className="text-xs text-gray-500 font-medium">{product.name} • {product.unit}</p>
+            <p className="text-xs text-gray-500 font-medium tabular-nums">{product.name} • {product.unit}</p>
 
             {/* Rating & Reviews Bar */}
-            <div className="flex items-center gap-3 py-1 border-b border-gray-100">
+            <div className="flex items-center gap-3 py-1 border-b border-gray-100 tabular-nums">
               <div className="flex items-center text-amber-500">
                 <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                <span className="text-sm font-bold text-gray-900 ml-1.5">{product.rating.toFixed(1)}</span>
+                <span className="text-sm font-bold text-gray-900 ml-1.5 tabular-nums">
+                  {formatLocalizedNumber(product.rating, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                </span>
               </div>
               <span className="text-gray-300">|</span>
               <button
                 onClick={() => navigateTo('reviews', { productId: product.id })}
-                className="text-xs font-semibold text-[#007A3D] hover:underline"
+                className="text-xs font-semibold text-[#007A3D] hover:underline tabular-nums cursor-pointer"
               >
-                {product.reviewCount} {language === 'bn' ? 'টি কাস্টমার রিভিউ' : 'Customer Reviews'}
+                {formatLocalizedNumber(product.reviewCount, language)} {language === 'bn' ? 'টি কাস্টমার রিভিউ' : 'Customer Reviews'}
               </button>
             </div>
 
             {/* Price Box */}
-            <div className="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-100 space-y-1">
+            <div className="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-100 space-y-1 tabular-nums">
               <div className="flex items-baseline gap-3">
-                <span className="text-2xl sm:text-3xl font-black text-[#007A3D]">
+                <span className="text-2xl sm:text-3xl font-extrabold text-[#007A3D] tabular-nums tracking-tight">
                   {formatCurrency(priceCalc.effectivePrice, language)}
                 </span>
                 {priceCalc.isDiscountActive && priceCalc.effectivePrice < priceCalc.regularPrice && (
-                  <span className="text-sm sm:text-base text-gray-400 line-through font-semibold">
+                  <span className="text-sm sm:text-base text-gray-400 line-through font-semibold tabular-nums">
                     {formatCurrency(priceCalc.regularPrice, language)}
                   </span>
                 )}
                 {priceCalc.isDiscountActive && (
-                  <span className="text-xs font-bold text-[#e11d48] bg-rose-100 px-2 py-0.5 rounded">
-                    {priceCalc.discountPercentage}% ছাড়
+                  <span className="text-xs font-bold text-[#e11d48] bg-rose-100 px-2 py-0.5 rounded tabular-nums">
+                    {formatLocalizedNumber(priceCalc.discountPercentage, language)}% {language === 'bn' ? 'ছাড়' : 'OFF'}
                   </span>
                 )}
               </div>
 
               {priceCalc.savings > 0 && (
-                <p className="text-xs text-emerald-700 font-bold">
+                <p className="text-xs text-emerald-700 font-bold tabular-nums">
                   {language === 'bn'
                     ? `আপনি সাশ্রয় করছেন: ${formatCurrency(priceCalc.savings, language)}`
                     : `You save: ${formatCurrency(priceCalc.savings, language)}`}
@@ -216,46 +229,48 @@ export const ProductDetailsPage: React.FC = () => {
             </div>
 
             {/* Expiry Date Alert */}
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-700">
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-700 tabular-nums">
               <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
               <div>
                 <strong>{language === 'bn' ? 'মেয়াদ উত্তীর্ণের তারিখ:' : 'Expiry Date:'}</strong>{' '}
-                {new Date(product.expiryDate).toLocaleDateString('bn-BD', {
+                {new Date(product.expiryDate).toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-GB', {
                   day: 'numeric',
                   month: 'long',
                   year: 'numeric',
                 })}
                 {daysLeft <= 30 && !isExpired && (
-                  <span className="text-amber-600 font-bold ml-1.5">
-                    (আর মাত্র {daysLeft} দিন বাকি)
+                  <span className="text-amber-600 font-bold ml-1.5 tabular-nums">
+                    ({language === 'bn'
+                      ? `আর মাত্র ${formatLocalizedNumber(daysLeft, language)} দিন বাকি`
+                      : `${formatLocalizedNumber(daysLeft, language)} days left`})
                   </span>
                 )}
               </div>
             </div>
 
             {/* Quantity Selector */}
-            <div className="pt-2 flex items-center gap-4">
+            <div className="pt-2 flex items-center gap-4 tabular-nums">
               <span className="text-xs font-bold text-gray-700">
                 {language === 'bn' ? 'পরিমাণ নির্বাচন:' : 'Quantity:'}
               </span>
               <div className="flex items-center border border-gray-300 rounded-xl bg-white">
                 <button
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="p-2 text-gray-600 hover:text-black hover:bg-gray-100 rounded-l-xl transition-colors"
+                  className="p-2 text-gray-600 hover:text-black hover:bg-gray-100 rounded-l-xl transition-colors cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <span className="w-10 text-center font-bold text-sm text-gray-900 font-mono">
-                  {quantity}
+                <span className="min-w-[2.75rem] px-1.5 text-center font-bold text-sm text-gray-900 font-mono tabular-nums">
+                  {formatLocalizedNumber(quantity, language)}
                 </span>
                 <button
                   onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
-                  className="p-2 text-gray-600 hover:text-black hover:bg-gray-100 rounded-r-xl transition-colors"
+                  className="p-2 text-gray-600 hover:text-black hover:bg-gray-100 rounded-r-xl transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <span className="text-xs text-gray-400">
+              <span className="text-xs text-gray-600 font-medium tabular-nums">
                 {language === 'bn' ? `মোট: ${formatCurrency(priceCalc.effectivePrice * quantity, language)}` : `Subtotal: ${formatCurrency(priceCalc.effectivePrice * quantity, language)}`}
               </span>
             </div>

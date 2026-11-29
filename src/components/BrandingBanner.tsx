@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
+import { toBengaliDigits } from '../utils/pricing';
 
 interface BrandingBannerProps {
   variant?: 'full' | 'compact' | 'hero';
@@ -93,7 +94,9 @@ export const BrandingBanner: React.FC<BrandingBannerProps> = ({
             >
               <Phone className="w-3.5 h-3.5 text-gray-900" />
               <span className="hidden sm:inline">{language === 'bn' ? 'হটলাইন:' : 'Hotline:'}</span>
-              <span className="font-mono">{officialContact.hotline}</span>
+              <span className="font-mono tabular-nums">
+                {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
+              </span>
             </a>
           </div>
         </div>

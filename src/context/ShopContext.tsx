@@ -165,11 +165,12 @@ interface ShopContextType {
   deleteCourier: (id: string) => void;
   toggleCourierStatus: (id: string) => void;
 
-  // Wishlist
-  wishlist: string[];
-  toggleWishlist: (productId: string) => void;
-  isInWishlist: (productId: string) => boolean;
-  moveToCartFromWishlist: (productId: string) => void;
+  // Saved Items
+  savedItems: string[];
+  toggleSavedItem: (productId: string) => void;
+  isInSavedItems: (productId: string) => boolean;
+  moveToCartFromSavedItems: (productId: string) => void;
+  moveAllToCartFromSavedItems: (productIds?: string[]) => void;
 
   // Orders
   orders: Order[];
@@ -261,11 +262,13 @@ interface ShopContextType {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
 
-  // Search & Global Filters
+  // Search, Global Filters & Pull-to-Refresh
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   selectedCategoryFilter: string;
   setSelectedCategoryFilter: (category: string) => void;
+  isRefreshingStore: boolean;
+  refreshStoreData: () => Promise<void>;
 
   // Quick Toast
   toastMessage: string | null;
@@ -396,9 +399,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Search & Filter
+  // Search, Filter & Refresh
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
+  const [isRefreshingStore, setIsRefreshingStore] = useState<boolean>(false);
 
   // Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1114,9 +1118,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setProducts(remainingProducts);
     persistProductsCache(remainingProducts);
 
-    // 4. Purge from cart, wishlist, reviews, and activity logs so ZERO name/image/details remain locally
+    // 4. Purge from cart, saved items, reviews, and activity logs so ZERO name/image/details remain locally
     setCart((prev) => prev.filter((item) => item.product.id !== productId));
-    setWishlist((prev) => prev.filter((id) => id !== productId));
+    setSavedItems((prev) => prev.filter((id) => id !== productId));
     purgeProductDependenciesRef.current(
       productId,
       [prod?.nameBn || '', prod?.name || ''].filter(Boolean)
@@ -1682,8 +1686,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setCart([]);
     safeStorage.setJSON('hb_cart', []);
-    setWishlist([]);
-    safeStorage.setJSON('hb_wishlist', []);
+    setSavedItems([]);
+    safeStorage.setJSON('hb_saved_items', []);
+    safeStorage.removeItem('hb_wishlist');
     setActiveCoupon(null);
     setNotifications([]);
     safeStorage.setJSON('hb_notifications', []);
@@ -2399,24 +2404,34 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     safeStorage.setJSON('hb_cart', cart);
   }, [cart]);
 
-  // Wishlist - Clean slate without dummy items
-  const [wishlist, setWishlist] = useState<string[]>(() => {
-    const saved = safeStorage.getJSON<string[]>('hb_wishlist', []);
-    if (
-      Array.isArray(saved) &&
-      saved.length === 2 &&
-      saved.includes('hb-prod-1') &&
-      saved.includes('hb-prod-5')
-    ) {
-      safeStorage.setJSON('hb_wishlist', []);
-      return [];
+  // Saved Items - Clean slate with one-time migration from legacy key
+  const [savedItems, setSavedItems] = useState<string[]>(() => {
+    const saved = safeStorage.getJSON<string[]>('hb_saved_items', []);
+    if (Array.isArray(saved) && saved.length > 0) {
+      return saved;
     }
-    return Array.isArray(saved) ? saved : [];
+    const legacy = safeStorage.getJSON<string[]>('hb_wishlist', []);
+    if (Array.isArray(legacy) && legacy.length > 0) {
+      if (
+        legacy.length === 2 &&
+        legacy.includes('hb-prod-1') &&
+        legacy.includes('hb-prod-5')
+      ) {
+        safeStorage.removeItem('hb_wishlist');
+        safeStorage.setJSON('hb_saved_items', []);
+        return [];
+      }
+      safeStorage.setJSON('hb_saved_items', legacy);
+      safeStorage.removeItem('hb_wishlist');
+      return legacy;
+    }
+    safeStorage.removeItem('hb_wishlist');
+    return [];
   });
 
   useEffect(() => {
-    safeStorage.setJSON('hb_wishlist', wishlist);
-  }, [wishlist]);
+    safeStorage.setJSON('hb_saved_items', savedItems);
+  }, [savedItems]);
 
   // Orders: Centralized Firestore Database Synchronization (Starter-only tombstones -> zero trace for deleted real orders)
   const INITIAL_ORDER_IDS = useRef<Set<string>>(new Set(INITIAL_ORDERS.map((o) => o.id)));
@@ -2733,28 +2748,62 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const cartTotals = calculateTotals();
 
-  // Wishlist
-  const toggleWishlist = (productId: string) => {
-    setWishlist((prev) => {
+  // Saved Items
+  const toggleSavedItem = (productId: string) => {
+    setSavedItems((prev) => {
       const exists = prev.includes(productId);
       if (exists) {
-        showToast(language === 'bn' ? 'উইশলিস্ট থেকে সরানো হয়েছে' : 'Removed from wishlist');
+        showToast(
+          language === 'bn'
+            ? 'সংরক্ষিত পণ্যের তালিকা থেকে সরানো হয়েছে'
+            : 'Removed from Saved Items'
+        );
         return prev.filter((id) => id !== productId);
       } else {
-        showToast(language === 'bn' ? 'উইশলিস্টে যুক্ত করা হয়েছে' : 'Added to wishlist');
+        showToast(
+          language === 'bn'
+            ? 'সংরক্ষিত পণ্যের তালিকায় যুক্ত করা হয়েছে'
+            : 'Added to Saved Items'
+        );
         return [...prev, productId];
       }
     });
   };
 
-  const isInWishlist = (productId: string) => wishlist.includes(productId);
+  const isInSavedItems = (productId: string) => savedItems.includes(productId);
 
-  const moveToCartFromWishlist = (productId: string) => {
+  const moveToCartFromSavedItems = (productId: string) => {
     const product = products.find((p) => p.id === productId);
     if (product) {
       addToCart(product, 1);
-      toggleWishlist(productId);
+      setSavedItems((prev) => prev.filter((id) => id !== productId));
     }
+  };
+
+  const moveAllToCartFromSavedItems = (productIds?: string[]) => {
+    const targetIds = productIds && productIds.length > 0 ? productIds : savedItems;
+    const toMove = products.filter((p) => targetIds.includes(p.id));
+    if (toMove.length === 0) return;
+
+    setCart((prev) => {
+      const next = [...prev];
+      for (const product of toMove) {
+        const idx = next.findIndex((item) => item.productId === product.id);
+        if (idx >= 0) {
+          next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
+        } else {
+          next.push({ productId: product.id, quantity: 1, product });
+        }
+      }
+      return next;
+    });
+    const movedSet = new Set(toMove.map((p) => p.id));
+    setSavedItems((prev) => prev.filter((id) => !movedSet.has(id)));
+    showToast(
+      language === 'bn'
+        ? `${toMove.length} টি সংরক্ষিত পণ্য কার্টে যোগ করা হয়েছে`
+        : `Moved ${toMove.length} Saved Items to cart`
+    );
   };
 
   // Customer Profile Update Function (automatically syncs active customer, Admin customersList, Settings, and Firestore)
@@ -3285,6 +3334,130 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast(language === 'bn' ? 'সকল নোটিফিকেশন পড়া হিসেবে চিহ্নিত' : 'All notifications marked as read');
   };
 
+  // Dynamic Pull-to-Refresh: forces fresh server fetch for catalog, settings, and orders
+  const refreshStoreData = async () => {
+    if (isRefreshingStore) return;
+    setIsRefreshingStore(true);
+    try {
+      const [productsResult, settingsResult, ordersResult] = await Promise.allSettled([
+        getDocsFromServer(collection(db, 'products')),
+        getDocFromServer(doc(db, 'settings', 'general')),
+        getDocsFromServer(collection(db, 'orders')),
+      ]);
+
+      if (productsResult.status === 'fulfilled') {
+        const serverSnap = productsResult.value;
+        if (!serverSnap.empty || (catalogSeededRef.current && pendingProductWritesRef.current.size === 0)) {
+          const storedDeleted = safeStorage.getJSON<string[]>('hb_deleted_product_ids', []);
+          const deletedSet = new Set([...deletedIdsRef.current, ...storedDeleted]);
+          const byId = new Map<string, StoredProduct>();
+
+          serverSnap.forEach((snapDoc) => {
+            const data = snapDoc.data() as StoredProduct;
+            const id = data.id || snapDoc.id;
+            if (!deletedSet.has(id)) {
+              byId.set(id, { ...data, id });
+            }
+          });
+
+          pendingProductWritesRef.current.forEach((pendingProd, id) => {
+            if (!deletedSet.has(id)) {
+              const existing = byId.get(id);
+              if (
+                !existing ||
+                (pendingProd.updatedAt && (!existing.updatedAt || pendingProd.updatedAt > existing.updatedAt))
+              ) {
+                byId.set(id, pendingProd);
+              }
+            }
+          });
+
+          const sorted = sortProductsNewestFirst(Array.from(byId.values()));
+          setProducts(sorted);
+          persistProductsCache(sorted);
+        }
+      }
+
+      if (settingsResult.status === 'fulfilled' && settingsResult.value.exists()) {
+        const data = settingsResult.value.data();
+        if (data?.officialContact || data?.hotline) {
+          setOfficialContact((prev) => {
+            const updated = {
+              ...prev,
+              ...(data.officialContact || {}),
+              ...(data.hotline ? { hotline: data.hotline } : {}),
+              ...(data.phone ? { phone: data.phone } : {}),
+              ...(data.email ? { email: data.email } : {}),
+              ...(data.gmail ? { gmail: data.gmail } : {}),
+              ...(data.supportHours ? { supportHours: data.supportHours } : {}),
+              ...(data.officeAddress ? { officeAddress: data.officeAddress } : {}),
+            };
+            safeStorage.setJSON('hb_official_contact', updated);
+            return updated;
+          });
+        }
+        if (data?.websiteSettings || data?.heroBannerUrl || data?.freeDeliveryEnabled !== undefined) {
+          setWebsiteSettings((prev) => {
+            const updated = {
+              ...INITIAL_WEBSITE_SETTINGS,
+              ...prev,
+              ...(data.websiteSettings || {}),
+              ...(data.logoUrl ? { logoUrl: data.logoUrl } : {}),
+              ...(data.heroBannerUrl ? { heroBannerUrl: data.heroBannerUrl } : {}),
+              ...(data.announcementText ? { announcementText: data.announcementText } : {}),
+              ...(data.announcementActive !== undefined ? { announcementActive: data.announcementActive } : {}),
+              ...(data.freeDeliveryEnabled !== undefined ? { freeDeliveryEnabled: data.freeDeliveryEnabled } : {}),
+              ...(data.freeDeliveryThreshold !== undefined ? { freeDeliveryThreshold: data.freeDeliveryThreshold } : {}),
+              ...(data.orderCancellationHours !== undefined ? { orderCancellationHours: data.orderCancellationHours } : {}),
+              ...(data.footerNotice ? { footerNotice: data.footerNotice } : {}),
+            };
+            safeStorage.setJSON('hb_website_settings', updated);
+            return updated;
+          });
+        }
+        if (data?.paymentSettings) {
+          setPaymentSettings((prev) => {
+            const updated = { ...prev, ...data.paymentSettings };
+            safeStorage.setJSON('hb_payment_settings', updated);
+            return updated;
+          });
+        }
+      }
+
+      if (ordersResult.status === 'fulfilled') {
+        const snap = ordersResult.value;
+        const deletedStarterSet = new Set(deletedOrderIdsRef.current);
+        const byId = new Map<string, Order>();
+
+        ordersRef.current.forEach((o) => {
+          if (INITIAL_ORDER_IDS.current.has(o.id) && !deletedStarterSet.has(o.id)) {
+            byId.set(o.id, o);
+          }
+        });
+        snap.forEach((snapDoc) => {
+          const ord = snapDoc.data() as Order;
+          const ordId = ord?.id || snapDoc.id;
+          if (ord && !deletedStarterSet.has(ordId)) {
+            byId.set(ordId, { ...ord, id: ordId });
+          }
+        });
+        pendingOrderWritesRef.current.forEach((pendingOrd, id) => {
+          if (!deletedStarterSet.has(id)) {
+            byId.set(id, pendingOrd);
+          }
+        });
+        if (!snap.empty || byId.size > 0) {
+          const nextOrders = Array.from(byId.values());
+          ordersRef.current = nextOrders;
+          setOrders(nextOrders);
+          safeStorage.setJSON('hb_orders', nextOrders);
+        }
+      }
+    } finally {
+      setIsRefreshingStore(false);
+    }
+  };
+
   return (
     <ShopContext.Provider
       value={{
@@ -3326,10 +3499,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addCourier,
         deleteCourier,
         toggleCourierStatus,
-        wishlist,
-        toggleWishlist,
-        isInWishlist,
-        moveToCartFromWishlist,
+        savedItems,
+        toggleSavedItem,
+        isInSavedItems,
+        moveToCartFromSavedItems,
+        moveAllToCartFromSavedItems,
         orders,
         placeOrder,
         updateOrderStatus,
@@ -3402,6 +3576,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setSearchQuery,
         selectedCategoryFilter,
         setSelectedCategoryFilter,
+        isRefreshingStore,
+        refreshStoreData,
         toastMessage,
         showToast,
       }}

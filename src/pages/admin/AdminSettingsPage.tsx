@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { FormFooter } from '../../components/FormFooter';
 import { filterOrdersForCustomer } from '../../utils/customerSync';
+import { formatCurrency, formatLocalizedNumber } from '../../utils/pricing';
 
 const SettingsCustomerAvatar: React.FC<{
   avatar?: string;
@@ -265,7 +266,8 @@ export const AdminSettingsPage: React.FC = () => {
         {pendingPayments.length > 0 && (
           <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 rounded-xl text-xs font-bold">
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-            {pendingPayments.length} Pending Prepayment Verifications
+            {formatLocalizedNumber(pendingPayments.length, adminLanguage)}{' '}
+            {isBn ? 'টি পেমেন্ট যাচাই অপেক্ষমাণ' : 'Pending Prepayment Verifications'}
           </div>
         )}
       </div>
@@ -296,7 +298,9 @@ export const AdminSettingsPage: React.FC = () => {
         >
           <ShieldCheck className="w-4 h-4" />
           <span>
-            {isBn ? `পেমেন্ট ভেরিফিকেশন (${pendingPayments.length})` : `Payment Verification (${pendingPayments.length})`}
+            {isBn
+              ? `পেমেন্ট ভেরিফিকেশন (${formatLocalizedNumber(pendingPayments.length, adminLanguage)})`
+              : `Payment Verification (${formatLocalizedNumber(pendingPayments.length, adminLanguage)})`}
           </span>
         </button>
 
@@ -325,8 +329,8 @@ export const AdminSettingsPage: React.FC = () => {
           <Users className="w-4 h-4" />
           <span>
             {isBn
-              ? `গ্রাহক তথ্য ও অ্যাকাউন্ট (${customersList.length})`
-              : `Customer Accounts (${customersList.length})`}
+              ? `গ্রাহক তথ্য ও অ্যাকাউন্ট (${formatLocalizedNumber(customersList.length, adminLanguage)})`
+              : `Customer Accounts (${formatLocalizedNumber(customersList.length, adminLanguage)})`}
           </span>
         </button>
       </div>
@@ -494,7 +498,7 @@ export const AdminSettingsPage: React.FC = () => {
         <div className="bg-white dark:bg-[#141f17] rounded-2xl border border-slate-200 dark:border-[#27392c] shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-200 dark:border-[#27392c] bg-slate-50 dark:bg-[#1a271e]">
             <h2 className="font-bold text-[#17231B] dark:text-slate-100 text-base">
-              Customer Digital Payment Submissions ({pendingPayments.length})
+              Customer Digital Payment Submissions ({formatLocalizedNumber(pendingPayments.length, adminLanguage)})
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Verify Transaction IDs (TrxID) submitted during bKash or Nagad checkout before approving orders.
@@ -537,7 +541,7 @@ export const AdminSettingsPage: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 font-bold text-emerald-700 dark:text-emerald-400">
-                        ৳{order.totalAmount}
+                        {formatCurrency(order.totalAmount, adminLanguage)}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs text-slate-700 dark:text-slate-300">
                         {order.bKashNumber || order.customer.phone}
@@ -663,13 +667,19 @@ export const AdminSettingsPage: React.FC = () => {
 
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold shrink-0">
                 <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
-                  {isBn ? `সক্রিয়: ${activeCustomerCount}` : `Active: ${activeCustomerCount}`}
+                  {isBn
+                    ? `সক্রিয়: ${formatLocalizedNumber(activeCustomerCount, adminLanguage)}`
+                    : `Active: ${formatLocalizedNumber(activeCustomerCount, adminLanguage)}`}
                 </span>
                 <span className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
-                  {isBn ? `ডিজেবল: ${disabledCustomerCount}` : `Disabled: ${disabledCustomerCount}`}
+                  {isBn
+                    ? `ডিজেবল: ${formatLocalizedNumber(disabledCustomerCount, adminLanguage)}`
+                    : `Disabled: ${formatLocalizedNumber(disabledCustomerCount, adminLanguage)}`}
                 </span>
                 <span className="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
-                  {isBn ? `ক্যানসেল: ${cancelledCustomerCount}` : `Cancelled: ${cancelledCustomerCount}`}
+                  {isBn
+                    ? `ক্যানসেল: ${formatLocalizedNumber(cancelledCustomerCount, adminLanguage)}`
+                    : `Cancelled: ${formatLocalizedNumber(cancelledCustomerCount, adminLanguage)}`}
                 </span>
               </div>
             </div>
@@ -698,7 +708,9 @@ export const AdminSettingsPage: React.FC = () => {
                 className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#27392c] bg-white dark:bg-[#1a271e] font-bold text-slate-700 dark:text-slate-200 outline-hidden cursor-pointer"
               >
                 <option value="all">
-                  {isBn ? `সকল অ্যাকাউন্ট (${customersList.length})` : `All Accounts (${customersList.length})`}
+                  {isBn
+                    ? `সকল অ্যাকাউন্ট (${formatLocalizedNumber(customersList.length, adminLanguage)})`
+                    : `All Accounts (${formatLocalizedNumber(customersList.length, adminLanguage)})`}
                 </option>
                 <option value="Active">{isBn ? 'সক্রিয় (Active)' : 'Active'}</option>
                 <option value="Suspended">{isBn ? 'ডিজেবল (Disabled)' : 'Disabled'}</option>
@@ -774,10 +786,10 @@ export const AdminSettingsPage: React.FC = () => {
                       </td>
                       <td className="py-3.5 pr-3 font-mono tabular-nums">
                         <span className="font-bold text-slate-900 dark:text-slate-100 block">
-                          ৳{totalSpent.toLocaleString()}
+                          {formatCurrency(totalSpent, adminLanguage)}
                         </span>
                         <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                          {totalOrders} {isBn ? 'টি অর্ডার' : 'orders'}
+                          {formatLocalizedNumber(totalOrders, adminLanguage)} {isBn ? 'টি অর্ডার' : 'orders'}
                         </span>
                       </td>
                       <td className="py-3.5 pr-3">
@@ -957,9 +969,12 @@ export const AdminSettingsPage: React.FC = () => {
                   <span>{isBn ? 'মোট অর্ডার' : 'Orders'}</span>
                 </span>
                 <p className="font-bold text-base text-slate-900 dark:text-slate-100 mt-0.5">
-                  {Math.max(
-                    liveViewingCustomer.totalOrders || 0,
-                    filterOrdersForCustomer(orders, liveViewingCustomer).length
+                  {formatLocalizedNumber(
+                    Math.max(
+                      liveViewingCustomer.totalOrders || 0,
+                      filterOrdersForCustomer(orders, liveViewingCustomer).length
+                    ),
+                    adminLanguage
                   )}
                 </p>
               </div>
@@ -969,14 +984,16 @@ export const AdminSettingsPage: React.FC = () => {
                   <span>{isBn ? 'মোট ব্যয়' : 'Total Spent'}</span>
                 </span>
                 <p className="font-bold text-base text-slate-900 dark:text-slate-100 mt-0.5">
-                  ৳
-                  {Math.max(
-                    liveViewingCustomer.totalSpent || 0,
-                    filterOrdersForCustomer(orders, liveViewingCustomer).reduce(
-                      (s, o) => s + (o.totalAmount || 0),
-                      0
-                    )
-                  ).toLocaleString()}
+                  {formatCurrency(
+                    Math.max(
+                      liveViewingCustomer.totalSpent || 0,
+                      filterOrdersForCustomer(orders, liveViewingCustomer).reduce(
+                        (s, o) => s + (o.totalAmount || 0),
+                        0
+                      )
+                    ),
+                    adminLanguage
+                  )}
                 </p>
               </div>
             </div>

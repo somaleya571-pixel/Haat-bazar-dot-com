@@ -31,6 +31,7 @@ import { useShop } from '../../context/ShopContext';
 import { AdminMenuTab } from '../../types';
 import { BrandLogo } from '../../components/BrandLogo';
 import { BrandingBanner } from '../../components/BrandingBanner';
+import { formatLocalizedNumber, toBengaliDigits } from '../../utils/pricing';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -265,7 +266,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             {/* Live BST Clock */}
             <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-[#1a271e] border border-slate-200 dark:border-[#27392c] text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
               <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{currentTimeStr}</span>
+              <span>{isBn ? toBengaliDigits(currentTimeStr) : currentTimeStr}</span>
               <span className="text-[10px] text-slate-400 dark:text-slate-500">BST</span>
             </div>
 
@@ -463,7 +464,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                               : item.badgeColor || 'bg-slate-100 dark:bg-[#1a271e] text-slate-700 dark:text-slate-300'
                           }`}
                         >
-                          {badgeVal}
+                          {typeof badgeVal === 'number' ? formatLocalizedNumber(badgeVal, adminLanguage) : badgeVal}
                         </span>
                       )}
                     </>
@@ -641,7 +642,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                             : item.badgeColor || 'bg-slate-100 dark:bg-[#1a271e] text-slate-700 dark:text-slate-300'
                         }`}
                       >
-                        {badgeVal}
+                        {typeof badgeVal === 'number' ? formatLocalizedNumber(badgeVal, adminLanguage) : badgeVal}
                       </span>
                     )}
                   </button>
@@ -709,8 +710,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           <ShoppingCart className="w-5 h-5" />
           <span>{isBn ? 'অর্ডার' : 'Orders'}</span>
           {pendingOrdersCount > 0 && (
-            <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[9px] w-4 h-4 rounded-full flex items-center justify-center font-bold tabular-nums">
-              {pendingOrdersCount}
+            <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[9px] min-w-[1rem] h-4 px-1 rounded-full flex items-center justify-center font-bold tabular-nums">
+              {formatLocalizedNumber(pendingOrdersCount, adminLanguage)}
             </span>
           )}
         </button>

@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
-import { formatCurrency } from '../utils/pricing';
+import { formatCurrency, formatLocalizedNumber } from '../utils/pricing';
 import { getOrderCancellationStatus } from '../utils/order';
 
 export const OrderConfirmationPage: React.FC = () => {
@@ -248,10 +248,10 @@ export const OrderConfirmationPage: React.FC = () => {
 
       {/* Order Items Table & Payment Details */}
       <div className="bg-white dark:bg-[#141f17] rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-[#27392c] shadow-xs space-y-4">
-        <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-[#27392c] pb-2.5">
+        <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-[#27392c] pb-2.5 tabular-nums">
           {isBn
-            ? `অর্ডারকৃত পণ্যের তালিকা (${order.items.length} টি)`
-            : `Ordered Items (${order.items.length})`}
+            ? `অর্ডারকৃত পণ্যের তালিকা (${formatLocalizedNumber(order.items.length, language)} টি)`
+            : `Ordered Items (${formatLocalizedNumber(order.items.length, language)})`}
         </h3>
 
         <div className="divide-y divide-slate-100 dark:divide-[#27392c]">
@@ -267,8 +267,8 @@ export const OrderConfirmationPage: React.FC = () => {
                   <h4 className="font-bold text-slate-900 dark:text-slate-100">
                     {isBn ? item.nameBn || item.name : item.name || item.nameBn}
                   </h4>
-                  <p className="text-slate-400 text-[11px]">
-                    {item.quantity} x {formatCurrency(item.price, language)}
+                  <p className="text-slate-400 text-[11px] tabular-nums">
+                    {formatLocalizedNumber(item.quantity, language)} x {formatCurrency(item.price, language)}
                   </p>
                 </div>
               </div>

@@ -11,8 +11,10 @@ import {
   Printer
 } from 'lucide-react';
 
+import { formatCurrency, formatLocalizedNumber } from '../../utils/pricing';
+
 export const AdminReportsPage: React.FC = () => {
-  const { orders, couriers, customersList } = useShop();
+  const { orders, couriers, customersList, adminLanguage } = useShop();
   const [period, setPeriod] = useState<'daily' | 'weekly' | 'monthly'>('monthly');
 
   // Computed metrics
@@ -105,9 +107,10 @@ export const AdminReportsPage: React.FC = () => {
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-[#17231B]">৳{totalGrossSales.toLocaleString()}</div>
+          <div className="text-2xl font-black text-[#17231B]">{formatCurrency(totalGrossSales, adminLanguage)}</div>
           <p className="text-xs text-emerald-600 font-medium mt-1 flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5" /> +14.2% from last cycle
+            <TrendingUp className="w-3.5 h-3.5" /> +
+            {formatLocalizedNumber(14.2, adminLanguage, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% from last cycle
           </p>
         </div>
 
@@ -118,8 +121,10 @@ export const AdminReportsPage: React.FC = () => {
               <Truck className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-[#17231B]">৳{totalDeliveryCharges.toLocaleString()}</div>
-          <p className="text-xs text-slate-500 mt-1">Across 7 partnered couriers</p>
+          <div className="text-2xl font-black text-[#17231B]">{formatCurrency(totalDeliveryCharges, adminLanguage)}</div>
+          <p className="text-xs text-slate-500 mt-1">
+            Across {formatLocalizedNumber(couriers.length, adminLanguage)} partnered couriers
+          </p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
@@ -129,9 +134,9 @@ export const AdminReportsPage: React.FC = () => {
               <CreditCard className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-[#17231B]">৳{codRevenue.toLocaleString()}</div>
+          <div className="text-2xl font-black text-[#17231B]">{formatCurrency(codRevenue, adminLanguage)}</div>
           <p className="text-xs text-slate-500 mt-1">
-            {Math.round((codRevenue / (totalGrossSales || 1)) * 100)}% of total orders
+            {formatLocalizedNumber(Math.round((codRevenue / (totalGrossSales || 1)) * 100), adminLanguage)}% of total orders
           </p>
         </div>
 
@@ -142,9 +147,9 @@ export const AdminReportsPage: React.FC = () => {
               <CreditCard className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-[#17231B]">৳{digitalRevenue.toLocaleString()}</div>
+          <div className="text-2xl font-black text-[#17231B]">{formatCurrency(digitalRevenue, adminLanguage)}</div>
           <p className="text-xs text-slate-500 mt-1">
-            {Math.round((digitalRevenue / (totalGrossSales || 1)) * 100)}% prepayments
+            {formatLocalizedNumber(Math.round((digitalRevenue / (totalGrossSales || 1)) * 100), adminLanguage)}% prepayments
           </p>
         </div>
       </div>
@@ -187,13 +192,23 @@ export const AdminReportsPage: React.FC = () => {
               {reportRows.map((row, idx) => (
                 <tr key={idx} className="hover:bg-slate-50">
                   <td className="py-3.5 px-4 font-bold text-[#17231B]">{row.period}</td>
-                  <td className="py-3.5 px-4 font-semibold text-slate-700">{row.ordersCount} orders</td>
-                  <td className="py-3.5 px-4 font-bold text-emerald-700">৳{row.revenue.toLocaleString()}</td>
-                  <td className="py-3.5 px-4 text-slate-600">৳{row.deliveryFee.toLocaleString()}</td>
-                  <td className="py-3.5 px-4 text-amber-700 font-medium">৳{row.cod.toLocaleString()}</td>
-                  <td className="py-3.5 px-4 text-purple-700 font-medium">৳{row.digital.toLocaleString()}</td>
+                  <td className="py-3.5 px-4 font-semibold text-slate-700">
+                    {formatLocalizedNumber(row.ordersCount, adminLanguage)} orders
+                  </td>
+                  <td className="py-3.5 px-4 font-bold text-emerald-700">
+                    {formatCurrency(row.revenue, adminLanguage)}
+                  </td>
+                  <td className="py-3.5 px-4 text-slate-600">
+                    {formatCurrency(row.deliveryFee, adminLanguage)}
+                  </td>
+                  <td className="py-3.5 px-4 text-amber-700 font-medium">
+                    {formatCurrency(row.cod, adminLanguage)}
+                  </td>
+                  <td className="py-3.5 px-4 text-purple-700 font-medium">
+                    {formatCurrency(row.digital, adminLanguage)}
+                  </td>
                   <td className="py-3.5 px-4 text-right font-black text-[#006B35]">
-                    ৳{Math.round(row.revenue * 0.15).toLocaleString()}
+                    {formatCurrency(Math.round(row.revenue * 0.15), adminLanguage)}
                   </td>
                 </tr>
               ))}
@@ -217,7 +232,9 @@ export const AdminReportsPage: React.FC = () => {
                       <span className={`w-2 h-2 rounded-full ${courier.isActive ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                       {courier.name}
                     </span>
-                    <span>{assignedCount} orders ({percent}%)</span>
+                    <span>
+                      {formatLocalizedNumber(assignedCount, adminLanguage)} orders ({formatLocalizedNumber(percent, adminLanguage)}%)
+                    </span>
                   </div>
                   <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                     <div className="h-full bg-[#006B35] rounded-full" style={{ width: `${percent}%` }} />
@@ -233,18 +250,26 @@ export const AdminReportsPage: React.FC = () => {
           <div className="space-y-4">
             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
               <span className="text-sm font-medium text-slate-700">Total Registered Customers</span>
-              <span className="text-lg font-black text-[#006B35]">{customersList?.length || 1}</span>
+              <span className="text-lg font-black text-[#006B35]">
+                {formatLocalizedNumber(customersList?.length || 1, adminLanguage)}
+              </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
               <span className="text-sm font-medium text-slate-700">Orders Per Customer Ratio</span>
               <span className="text-lg font-black text-[#17231B]">
-                {(orders.length / ((customersList?.length) || 1)).toFixed(1)}
+                {formatLocalizedNumber(orders.length / ((customersList?.length) || 1), adminLanguage, {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}
               </span>
             </div>
             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
               <span className="text-sm font-medium text-slate-700">Average Order Value (AOV)</span>
               <span className="text-lg font-black text-emerald-700">
-                ৳{orders.length > 0 ? Math.round(totalGrossSales / orders.length).toLocaleString() : 0}
+                {formatCurrency(
+                  orders.length > 0 ? Math.round(totalGrossSales / orders.length) : 0,
+                  adminLanguage
+                )}
               </span>
             </div>
           </div>

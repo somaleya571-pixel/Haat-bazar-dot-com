@@ -86,7 +86,7 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
     language,
     customer,
     orders,
-    wishlist,
+    savedItems,
     officialContact,
     websiteSettings,
     setSearchQuery,
@@ -188,7 +188,7 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
       customer,
       savedAddresses: derivedAddresses,
       orders,
-      wishlistIds: wishlist,
+      savedItemIds: savedItems,
       preferences: prefs,
     });
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -381,8 +381,8 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
                 badgeText={isBn ? 'সর্বদা সক্রিয়' : 'Always Active'}
                 description={
                   isBn
-                    ? 'শপিং কার্ট, উইশলিস্ট, চেকআউট, ডার্ক/লাইট থিম এবং নিরাপদ অর্ডার সেশন চালু রাখতে অপরিহার্য।'
-                    : 'Required for shopping cart, wishlist, checkout, theme mode, and secure order sessions.'
+                    ? 'শপিং কার্ট, সংরক্ষিত পণ্য, চেকআউট, ডার্ক/লাইট থিম এবং নিরাপদ অর্ডার সেশন চালু রাখতে অপরিহার্য।'
+                    : 'Required for shopping cart, Saved Items, checkout, theme mode, and secure order sessions.'
                 }
                 checked={true}
                 disabled={true}
@@ -646,8 +646,8 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
               </li>
               <li>
                 {isBn
-                  ? 'টেকনিক্যাল ও পছন্দ তথ্য: ডিভাইস টাইপ, ভাষা ও থিম পছন্দ, কার্ট/উইশলিস্ট এবং কুকি সম্মতি স্ট্যাটাস।'
-                  : 'Technical & Preference Data: Device type, language/theme choice, cart/wishlist items, and cookie consent settings.'}
+                  ? 'টেকনিক্যাল ও পছন্দ তথ্য: ডিভাইস টাইপ, ভাষা ও থিম পছন্দ, কার্ট/সংরক্ষিত পণ্য এবং কুকি সম্মতি স্ট্যাটাস।'
+                  : 'Technical & Preference Data: Device type, language/theme choice, cart/Saved Items, and cookie consent settings.'}
               </li>
             </ul>
           </section>

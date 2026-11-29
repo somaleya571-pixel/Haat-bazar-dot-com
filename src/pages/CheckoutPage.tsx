@@ -22,7 +22,13 @@ import {
   validateDeliveryAddress,
 } from '../utils/location';
 import { validateBangladeshPhoneNumber } from '../utils/phoneValidation';
-import { formatCurrency, calculateEffectivePrice, calculateCourierDeliveryCharge } from '../utils/pricing';
+import {
+  formatCurrency,
+  formatLocalizedNumber,
+  toBengaliDigits,
+  calculateEffectivePrice,
+  calculateCourierDeliveryCharge,
+} from '../utils/pricing';
 
 export const CheckoutPage: React.FC = () => {
   const {
@@ -384,7 +390,7 @@ export const CheckoutPage: React.FC = () => {
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200 shadow-xs space-y-4">
             <h2 className="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2.5 flex items-center gap-2">
               <span className="w-5 h-5 rounded-full bg-[#006B35] text-white text-xs flex items-center justify-center font-mono">
-                1
+                {formatLocalizedNumber(1, language)}
               </span>
               <span>{language === 'bn' ? 'গ্রাহকের ব্যক্তিগত তথ্য (Customer Information)' : 'Customer Info'}</span>
             </h2>
@@ -448,7 +454,7 @@ export const CheckoutPage: React.FC = () => {
             <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
               <h2 className="font-bold text-sm text-gray-900 flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-[#006B35] text-white text-xs flex items-center justify-center font-mono">
-                  2
+                  {formatLocalizedNumber(2, language)}
                 </span>
                 <span>{language === 'bn' ? 'ডেলিভারি ঠিকানা (বাংলাদেশ ৬৪ জেলা)' : 'Delivery Address'}</span>
               </h2>
@@ -537,7 +543,7 @@ export const CheckoutPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
               <h2 className="font-bold text-sm text-gray-900 flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-[#006B35] text-white text-xs flex items-center justify-center font-mono">
-                  3
+                  {formatLocalizedNumber(3, language)}
                 </span>
                 <span>{language === 'bn' ? 'কুরিয়ার ডেলিভারি সার্ভিস নির্বাচন' : 'Select Courier Service'}</span>
               </h2>
@@ -578,14 +584,14 @@ export const CheckoutPage: React.FC = () => {
                       <Truck className={`w-4 h-4 ${isSelected ? 'text-[#006B35]' : 'text-slate-400'}`} />
                     </div>
                     <p className="text-[10px] text-slate-500 mt-0.5">{res.estimatedDays}</p>
-                    <div className="mt-2 text-xs font-bold text-[#006B35]">
+                    <div className="mt-2 text-xs font-bold text-[#006B35] tabular-nums">
                       {!res.isAvailable
                         ? 'সার্ভিস প্রযোজ্য নয়'
                         : res.isFree
                           ? res.isFreeByProduct
                             ? 'ফ্রি ডেলিভারি (পণ্য অফার)'
                             : 'ফ্রি ডেলিভারি (শর্ত পূরণ)'
-                          : `৳${res.charge}`}
+                          : formatCurrency(res.charge, language)}
                     </div>
                   </div>
                 );
@@ -597,7 +603,7 @@ export const CheckoutPage: React.FC = () => {
           <div className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200 shadow-xs space-y-4">
             <h2 className="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2.5 flex items-center gap-2">
               <span className="w-5 h-5 rounded-full bg-[#006B35] text-white text-xs flex items-center justify-center font-mono">
-                4
+                {formatLocalizedNumber(4, language)}
               </span>
               <span>{language === 'bn' ? 'পেমেন্ট মেথড নির্বাচন (Payment Method)' : 'Select Payment Method'}</span>
             </h2>
@@ -735,8 +741,8 @@ export const CheckoutPage: React.FC = () => {
         {/* Right Column: Order Review & Place Order Button */}
         <div className="space-y-4">
           <div className="bg-white rounded-3xl p-5 border border-gray-200 shadow-xs space-y-4">
-            <h3 className="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2.5">
-              {language === 'bn' ? 'অর্ডার আইটেম সমূহ' : 'Order Items'} ({cart.length})
+            <h3 className="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2.5 tabular-nums">
+              {language === 'bn' ? 'অর্ডার আইটেম সমূহ' : 'Order Items'} ({formatLocalizedNumber(cart.length, language)})
             </h3>
 
             <div className="divide-y divide-gray-100 max-h-56 overflow-y-auto pr-1">
@@ -769,8 +775,8 @@ export const CheckoutPage: React.FC = () => {
                           )}
                         </div>
                         <div className="flex items-center gap-1.5 text-[10px] font-mono">
-                          <span className="text-gray-500">
-                            {item.quantity} x {formatCurrency(priceCalc.effectivePrice, language)}
+                          <span className="text-gray-500 tabular-nums">
+                            {formatLocalizedNumber(item.quantity, language)} x {formatCurrency(priceCalc.effectivePrice, language)}
                           </span>
                           {hasActiveDiscount && (
                             <span className="text-gray-400 line-through">
@@ -845,16 +851,16 @@ export const CheckoutPage: React.FC = () => {
             </div>
 
             {/* Calculations */}
-            <div className="space-y-2 text-xs border-t border-gray-100 pt-3">
+            <div className="space-y-2 text-xs border-t border-gray-100 pt-3 tabular-nums">
               <div className="flex justify-between text-gray-600">
                 <span>{language === 'bn' ? 'উপমোট (Subtotal):' : 'Subtotal:'}</span>
-                <span className="font-bold text-gray-900">
+                <span className="font-bold text-gray-900 tabular-nums">
                   {formatCurrency(cartTotals.subtotal, language)}
                 </span>
               </div>
 
               {cartTotals.couponDiscount > 0 && (
-                <div className="flex justify-between text-emerald-600 font-semibold">
+                <div className="flex justify-between text-emerald-600 font-semibold tabular-nums">
                   <span>{language === 'bn' ? 'কুপন ছাড় (Discount):' : 'Coupon Discount:'}</span>
                   <span>- {formatCurrency(cartTotals.couponDiscount, language)}</span>
                 </div>
@@ -867,16 +873,16 @@ export const CheckoutPage: React.FC = () => {
                       ? `ডেলিভারি চার্জ (${selectedCourier.name}):`
                       : `Delivery Charge (${selectedCourier.name}):`}
                   </span>
-                  <span className="text-[10px] text-gray-400">
+                  <span className="text-[11px] text-gray-500">
                     {courierCalculation.isFree
                       ? courierCalculation.isFreeByProduct
                         ? 'সব পণ্যে ফ্রি ডেলিভারি সুবিধা প্রযোজ্য'
-                        : `৳${websiteSettings.freeDeliveryThreshold}+ অর্ডারে ফ্রি ডেলিভারি`
-                      : `${language === 'bn' ? courierCalculation.zoneLabelBn : courierCalculation.zoneLabelEn} (${courierCalculation.estimatedDays})`}
+                        : `${formatCurrency(websiteSettings.freeDeliveryThreshold, language)}+ অর্ডারে ফ্রি ডেলিভারি`
+                      : `${language === 'bn' ? courierCalculation.zoneLabelBn : courierCalculation.zoneLabelEn} (${language === 'bn' ? toBengaliDigits(courierCalculation.estimatedDays) : courierCalculation.estimatedDays})`}
                   </span>
                 </div>
                 <span
-                  className={`font-bold shrink-0 ${
+                  className={`font-bold shrink-0 tabular-nums ${
                     calculatedFreight === 0 ? 'text-emerald-600' : 'text-gray-900'
                   }`}
                 >
@@ -890,7 +896,7 @@ export const CheckoutPage: React.FC = () => {
                 <span className="font-black text-sm text-gray-900">
                   {language === 'bn' ? 'সর্বমোট (Final Total):' : 'Final Total:'}
                 </span>
-                <span className="text-xl font-black text-[#006B35]">
+                <span className="text-xl font-extrabold text-[#006B35] tabular-nums tracking-tight">
                   {formatCurrency(finalOrderTotal, language)}
                 </span>
               </div>
@@ -918,7 +924,9 @@ export const CheckoutPage: React.FC = () => {
 
             <div className="text-center text-[10px] text-gray-400 space-y-1 pt-1">
               <p>অর্ডার সাবমিট করার মাধ্যমে আপনি হাট বাজারের শর্তাবলীর সাথে সম্মত হচ্ছেন</p>
-              <p className="text-[#006B35] font-medium">২৪/৭ হটলাইন সহায়তা: {officialContact.hotline}</p>
+              <p className="text-[#006B35] font-medium tabular-nums">
+                ২৪/৭ হটলাইন সহায়তা: {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
+              </p>
             </div>
           </div>
         </div>
@@ -988,7 +996,9 @@ export const CheckoutPage: React.FC = () => {
 
             {/* Items Summary */}
             <div className="space-y-1 pt-1 text-xs">
-              <span className="font-bold text-gray-800 block text-[11px]">আইটেম সারসংক্ষেপ ({cart.length} টি পণ্য):</span>
+              <span className="font-bold text-gray-800 block text-[11px] tabular-nums">
+                আইটেম সারসংক্ষেপ ({formatLocalizedNumber(cart.length, language)} টি পণ্য):
+              </span>
               <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
                 {cart.map((item) => {
                   const priceCalc = calculateEffectivePrice(
@@ -1001,7 +1011,9 @@ export const CheckoutPage: React.FC = () => {
                     priceCalc.isDiscountActive && priceCalc.effectivePrice < priceCalc.regularPrice;
                   return (
                     <div key={item.productId} className="flex items-center justify-between py-1 border-b border-gray-100 text-gray-700">
-                      <span className="truncate max-w-[180px]">{item.product.nameBn} × {item.quantity}</span>
+                      <span className="truncate max-w-[180px] tabular-nums">
+                        {item.product.nameBn} × {formatLocalizedNumber(item.quantity, language)}
+                      </span>
                       <div className="flex items-baseline gap-1.5 shrink-0">
                         <span className="font-bold text-[#007A3D]">
                           {formatCurrency(priceCalc.effectivePrice * item.quantity, language)}

@@ -19,11 +19,23 @@ import {
 import { useShop } from '../../context/ShopContext';
 import { CourierService } from '../../types';
 import { getDistricts, isInsideDhaka } from '../../utils/location';
-import { calculateCourierDeliveryCharge } from '../../utils/pricing';
+import {
+  calculateCourierDeliveryCharge,
+  formatCurrency,
+  formatLocalizedNumber,
+  toBengaliDigits,
+} from '../../utils/pricing';
 
 export const AdminCouriersPage: React.FC = () => {
-  const { couriers, updateCourier, addCourier, deleteCourier, toggleCourierStatus, showToast } =
-    useShop();
+  const {
+    couriers,
+    updateCourier,
+    addCourier,
+    deleteCourier,
+    toggleCourierStatus,
+    adminLanguage,
+    showToast,
+  } = useShop();
 
   const [editingCourier, setEditingCourier] = useState<CourierService | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -177,10 +189,14 @@ export const AdminCouriersPage: React.FC = () => {
             <span className="text-[10px] text-emerald-200 font-semibold">প্রযোজ্য ডেলিভারি ফি:</span>
             <div className="flex items-baseline gap-2 mt-0.5">
               <span className="text-xl font-black text-yellow-300 font-mono">
-                ৳{simResult?.charge ?? 0}
+                {formatCurrency(simResult?.charge ?? 0, adminLanguage)}
               </span>
               <span className="text-[10px] text-emerald-100">
-                ({simResult?.estimatedDays || '১২-২৪ ঘণ্টা'})
+                (
+                {adminLanguage === 'bn'
+                  ? toBengaliDigits(simResult?.estimatedDays || '১২-২৪ ঘণ্টা')
+                  : simResult?.estimatedDays || '12-24 hours'}
+                )
               </span>
             </div>
           </div>
@@ -228,34 +244,40 @@ export const AdminCouriersPage: React.FC = () => {
               <div className="p-2.5 rounded-2xl bg-gray-50 border border-gray-200/80">
                 <span className="text-[10px] text-gray-500 block">ঢাকার ভেতর চার্জ:</span>
                 <span className="text-base font-black text-[#006B35] font-mono">
-                  ৳{courier.insideDhakaRate}
+                  {formatCurrency(courier.insideDhakaRate, adminLanguage)}
                 </span>
                 <span className="text-[10px] text-gray-400 block mt-0.5">
-                  সময়: {courier.estimatedDaysInside}
+                  সময়:{' '}
+                  {adminLanguage === 'bn'
+                    ? toBengaliDigits(courier.estimatedDaysInside)
+                    : courier.estimatedDaysInside}
                 </span>
               </div>
 
               <div className="p-2.5 rounded-2xl bg-gray-50 border border-gray-200/80">
                 <span className="text-[10px] text-gray-500 block">ঢাকার বাইরে চার্জ:</span>
                 <span className="text-base font-black text-blue-700 font-mono">
-                  ৳{courier.outsideDhakaRate}
+                  {formatCurrency(courier.outsideDhakaRate, adminLanguage)}
                 </span>
                 <span className="text-[10px] text-gray-400 block mt-0.5">
-                  সময়: {courier.estimatedDaysOutside}
+                  সময়:{' '}
+                  {adminLanguage === 'bn'
+                    ? toBengaliDigits(courier.estimatedDaysOutside)
+                    : courier.estimatedDaysOutside}
                 </span>
               </div>
 
               <div className="p-2.5 rounded-2xl bg-gray-50 border border-gray-200/80">
                 <span className="text-[10px] text-gray-500 block">বেস ওজন সীমা:</span>
                 <span className="text-xs font-bold text-gray-800 font-mono">
-                  {courier.baseWeightKg} কেজি
+                  {formatLocalizedNumber(courier.baseWeightKg, adminLanguage)} কেজি
                 </span>
               </div>
 
               <div className="p-2.5 rounded-2xl bg-gray-50 border border-gray-200/80">
                 <span className="text-[10px] text-gray-500 block">অতিরিক্ত কেজি প্রতি:</span>
                 <span className="text-xs font-bold text-gray-800 font-mono">
-                  +৳{courier.additionalPerKg}/কেজি
+                  +{formatCurrency(courier.additionalPerKg, adminLanguage)}/কেজি
                 </span>
               </div>
             </div>

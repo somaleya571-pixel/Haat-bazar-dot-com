@@ -56,7 +56,7 @@ export function buildCustomerDataExportPayload(input: {
   customer: CustomerInfo;
   savedAddresses: CustomerAddress[];
   orders: Order[];
-  wishlistIds: string[];
+  savedItemIds: string[];
   preferences: CustomerPrivacyPreferences;
 }) {
   return {
@@ -87,7 +87,7 @@ export function buildCustomerDataExportPayload(input: {
         price: item.price,
       })),
     })),
-    wishlistProductIds: input.wishlistIds,
+    savedProductIds: input.savedItemIds,
     privacyPreferences: input.preferences,
   };
 }

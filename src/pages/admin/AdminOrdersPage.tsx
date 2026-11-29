@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { Order, OrderStatus } from '../../types';
-import { formatCurrency } from '../../utils/pricing';
+import { formatCurrency, formatLocalizedNumber } from '../../utils/pricing';
 
 const ALL_ORDER_STATUSES: OrderStatus[] = [
   'New Order',
@@ -51,6 +51,7 @@ export const AdminOrdersPage: React.FC = () => {
     websiteSettings,
     updateWebsiteSettings,
     showToast,
+    adminLanguage,
   } = useShop();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -76,7 +77,9 @@ export const AdminOrdersPage: React.FC = () => {
   const handleSaveCancellationHours = () => {
     const safeHours = Math.max(0, Number(cancellationHoursInput) || 0);
     updateWebsiteSettings({ orderCancellationHours: safeHours });
-    showToast(`কাস্টমার অর্ডার বাতিল/ডিলিট সময়সীমা ${safeHours} ঘণ্টা নির্ধারণ করা হয়েছে`);
+    showToast(
+      `কাস্টমার অর্ডার বাতিল/ডিলিট সময়সীমা ${formatLocalizedNumber(safeHours, adminLanguage)} ঘণ্টা নির্ধারণ করা হয়েছে`
+    );
   };
 
   const cancelledOrdersList = orders.filter((o) => o.status === 'Cancelled');
@@ -145,12 +148,12 @@ export const AdminOrdersPage: React.FC = () => {
               title="সকল বাতিল অর্ডার ডাটাবেস থেকে মুছে ফেলুন"
             >
               <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-              <span>বাতিল অর্ডার মুছুন ({cancelledOrdersList.length})</span>
+              <span>বাতিল অর্ডার মুছুন ({formatLocalizedNumber(cancelledOrdersList.length, adminLanguage)})</span>
             </button>
           )}
 
-          <span className="text-xs font-bold bg-[#E8F7EC] text-[#006B35] px-3 py-1.5 rounded-full border border-emerald-200">
-            সর্বমোট {orders.length} টি অর্ডার ডাটাবেসে
+          <span className="text-xs font-bold bg-[#E8F7EC] text-[#006B35] px-3 py-1.5 rounded-full border border-emerald-200 tabular-nums">
+            সর্বমোট {formatLocalizedNumber(orders.length, adminLanguage)} টি অর্ডার ডাটাবেসে
           </span>
         </div>
       </div>
@@ -178,13 +181,13 @@ export const AdminOrdersPage: React.FC = () => {
                 key={hrs}
                 type="button"
                 onClick={() => setCancellationHoursInput(hrs)}
-                className={`px-2.5 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer tabular-nums ${
                   Number(cancellationHoursInput) === hrs
                     ? 'bg-[#006B35] text-white border-[#006B35]'
                     : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-[#006B35]'
                 }`}
               >
-                {hrs} ঘণ্টা
+                {formatLocalizedNumber(hrs, adminLanguage)} ঘণ্টা
               </button>
             ))}
           </div>
@@ -235,7 +238,7 @@ export const AdminOrdersPage: React.FC = () => {
             <option value="all">সকল স্ট্যাটাস (All Statuses)</option>
             {ALL_ORDER_STATUSES.map((st) => (
               <option key={st} value={st}>
-                {st} {st === 'Cancelled' ? `(${cancelledOrdersList.length})` : ''}
+                {st} {st === 'Cancelled' ? `(${formatLocalizedNumber(cancelledOrdersList.length, adminLanguage)})` : ''}
               </option>
             ))}
           </select>
@@ -312,8 +315,8 @@ export const AdminOrdersPage: React.FC = () => {
                       </span>
                     )}
                   </td>
-                  <td className="py-3.5 font-bold text-gray-900 font-mono text-sm">
-                    ৳{ord.totalAmount}
+                  <td className="py-3.5 font-bold text-gray-900 font-mono text-sm tabular-nums">
+                    {formatCurrency(ord.totalAmount, adminLanguage)}
                   </td>
                   <td className="py-3.5">
                     <select
@@ -519,29 +522,29 @@ export const AdminOrdersPage: React.FC = () => {
                       />
                       <div>
                         <p className="font-bold text-gray-900">{item.nameBn}</p>
-                        <p className="text-[10px] text-gray-400 font-mono">
-                          {item.quantity} x ৳{item.price}
+                        <p className="text-[10px] text-gray-400 font-mono tabular-nums">
+                          {formatLocalizedNumber(item.quantity, adminLanguage)} x {formatCurrency(item.price, adminLanguage)}
                         </p>
                       </div>
                     </div>
-                    <span className="font-bold text-gray-900 font-mono">
-                      ৳{item.quantity * item.price}
+                    <span className="font-bold text-gray-900 font-mono tabular-nums">
+                      {formatCurrency(item.quantity * item.price, adminLanguage)}
                     </span>
                   </div>
                 ))}
 
-                <div className="pt-2 border-t border-gray-100 space-y-1 text-right">
+                <div className="pt-2 border-t border-gray-100 space-y-1 text-right tabular-nums">
                   <p className="text-gray-500">
-                    উপমোট: <span className="font-bold text-gray-900 font-mono">৳{selectedOrder.subtotal}</span>
+                    উপমোট: <span className="font-bold text-gray-900 font-mono">{formatCurrency(selectedOrder.subtotal, adminLanguage)}</span>
                   </p>
                   <p className="text-gray-500">
                     ডেলিভারি চার্জ:{' '}
                     <span className="font-bold text-gray-900 font-mono">
-                      ৳{selectedOrder.deliveryCharge}
+                      {formatCurrency(selectedOrder.deliveryCharge, adminLanguage)}
                     </span>
                   </p>
                   <p className="text-base font-black text-[#006B35]">
-                    সর্বমোট: <span className="font-mono">৳{selectedOrder.totalAmount}</span>
+                    সর্বমোট: <span className="font-mono">{formatCurrency(selectedOrder.totalAmount, adminLanguage)}</span>
                   </p>
                 </div>
               </div>
@@ -589,8 +592,8 @@ export const AdminOrdersPage: React.FC = () => {
               </div>
             </div>
 
-            <p className="text-gray-600 leading-relaxed">
-              আপনি কি নিশ্চিত যে বাতিল অর্ডার <strong className="font-mono text-gray-900">{orderToDelete.id}</strong> ({orderToDelete.customer.name}, ৳{orderToDelete.totalAmount}) ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলতে চান? এই অ্যাকশনটি ফিরিয়ে আনা সম্ভব নয়।
+            <p className="text-gray-600 leading-relaxed tabular-nums">
+              আপনি কি নিশ্চিত যে বাতিল অর্ডার <strong className="font-mono text-gray-900">{orderToDelete.id}</strong> ({orderToDelete.customer.name}, {formatCurrency(orderToDelete.totalAmount, adminLanguage)}) ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলতে চান? এই অ্যাকশনটি ফিরিয়ে আনা সম্ভব নয়।
             </p>
 
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-gray-100">
@@ -628,8 +631,8 @@ export const AdminOrdersPage: React.FC = () => {
               </div>
             </div>
 
-            <p className="text-gray-600 leading-relaxed">
-              বর্তমানে সর্বমোট <strong className="text-rose-600 font-bold">{cancelledOrdersList.length}টি বাতিল অর্ডার</strong> ডাটাবেসে রয়েছে। আপনি কি এই সকল বাতিল অর্ডার একসাথে স্থায়ীভাবে ডাটাবেস থেকে মুছে ফেলতে চান?
+            <p className="text-gray-600 leading-relaxed tabular-nums">
+              বর্তমানে সর্বমোট <strong className="text-rose-600 font-bold">{formatLocalizedNumber(cancelledOrdersList.length, adminLanguage)}টি বাতিল অর্ডার</strong> ডাটাবেসে রয়েছে। আপনি কি এই সকল বাতিল অর্ডার একসাথে স্থায়ীভাবে ডাটাবেস থেকে মুছে ফেলতে চান?
             </p>
 
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-gray-100">

@@ -14,8 +14,10 @@ import {
   Edit2
 } from 'lucide-react';
 
+import { formatCurrency, formatLocalizedNumber } from '../../utils/pricing';
+
 export const AdminCouponsPage: React.FC = () => {
-  const { coupons, addCoupon, updateCoupon, deleteCoupon } = useShop();
+  const { coupons, addCoupon, updateCoupon, deleteCoupon, adminLanguage } = useShop();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterActive, setFilterActive] = useState<string>('all');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -224,24 +226,31 @@ export const AdminCouponsPage: React.FC = () => {
                 <div>
                   <span className="text-slate-400 block">Discount</span>
                   <span className="font-bold text-[#17231B] text-sm">
-                    {coupon.discountType === 'percentage' 
-                      ? `${coupon.discountValue}% OFF` 
-                      : `৳${coupon.discountValue} OFF`}
+                    {coupon.discountType === 'percentage'
+                      ? `${formatLocalizedNumber(coupon.discountValue, adminLanguage)}% OFF`
+                      : `${formatCurrency(coupon.discountValue, adminLanguage)} OFF`}
                   </span>
                   {coupon.maxDiscount && coupon.discountType === 'percentage' && (
-                    <span className="text-[11px] text-slate-500 block">Up to ৳{coupon.maxDiscount}</span>
+                    <span className="text-[11px] text-slate-500 block">
+                      Up to {formatCurrency(coupon.maxDiscount, adminLanguage)}
+                    </span>
                   )}
                 </div>
                 <div>
                   <span className="text-slate-400 block">Min. Order</span>
-                  <span className="font-bold text-[#17231B] text-sm">৳{coupon.minOrderValue}</span>
+                  <span className="font-bold text-[#17231B] text-sm">
+                    {formatCurrency(coupon.minOrderValue, adminLanguage)}
+                  </span>
                 </div>
               </div>
 
               <div className="mt-4">
                 <div className="flex justify-between text-xs text-slate-500 mb-1">
-                  <span>Usage: {coupon.usedCount} / {coupon.usageLimit}</span>
-                  <span>{percentUsed}%</span>
+                  <span>
+                    Usage: {formatLocalizedNumber(coupon.usedCount, adminLanguage)} /{' '}
+                    {formatLocalizedNumber(coupon.usageLimit, adminLanguage)}
+                  </span>
+                  <span>{formatLocalizedNumber(percentUsed, adminLanguage)}%</span>
                 </div>
                 <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                   <div 

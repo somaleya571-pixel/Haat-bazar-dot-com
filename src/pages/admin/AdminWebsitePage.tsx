@@ -12,9 +12,10 @@ import {
 } from 'lucide-react';
 import { CloudinaryImageUploader } from '../../components/CloudinaryImageUploader';
 import { FormFooter } from '../../components/FormFooter';
+import { formatCurrency, formatLocalizedNumber } from '../../utils/pricing';
 
 export const AdminWebsitePage: React.FC = () => {
-  const { websiteSettings, updateWebsiteSettings, showToast } = useShop();
+  const { websiteSettings, updateWebsiteSettings, adminLanguage, showToast } = useShop();
 
   const [activeTab, setActiveTab] = useState<'branding' | 'announcement' | 'banners' | 'policies'>('branding');
 
@@ -373,7 +374,7 @@ export const AdminWebsitePage: React.FC = () => {
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
                   {freeDeliveryEnabled
-                    ? `কার্টের উপমোট ৳${freeDeliveryThreshold} বা তার বেশি হলে কাস্টমাররা ১০০% ফ্রি ডেলিভারি পাবেন।`
+                    ? `কার্টের উপমোট ${formatCurrency(freeDeliveryThreshold, adminLanguage)} বা তার বেশি হলে কাস্টমাররা ১০০% ফ্রি ডেলিভারি পাবেন।`
                     : 'বৈশ্বিক ফ্রি ডেলিভারি বর্তমানে বন্ধ আছে — শুধুমাত্র স্বতন্ত্র ফ্রি ডেলিভারি পণ্যেই ফ্রি ডেলিভারি প্রযোজ্য হবে।'}
                 </p>
               </div>
@@ -421,13 +422,14 @@ export const AdminWebsitePage: React.FC = () => {
                           : 'bg-white text-slate-600 border-slate-200 hover:border-[#006B35]'
                       }`}
                     >
-                      {hrs} ঘণ্টা
+                      {formatLocalizedNumber(hrs, adminLanguage)} ঘণ্টা
                     </button>
                   ))}
                 </div>
               </div>
               <p className="text-[11px] text-slate-500">
-                বর্তমান সেটিং: অর্ডার প্লেস করার পরবর্তী <strong>{orderCancellationHours} ঘণ্টা</strong> পর্যন্ত কাস্টমার অর্ডার বাতিল/ডিলিট করতে পারবেন। সময়সীমা পার হলে বা ডেলিভার্ড হলে বাতিল/ডিলিট বন্ধ হয়ে যাবে।
+                বর্তমান সেটিং: অর্ডার প্লেস করার পরবর্তী{' '}
+                <strong>{formatLocalizedNumber(orderCancellationHours, adminLanguage)} ঘণ্টা</strong> পর্যন্ত কাস্টমার অর্ডার বাতিল/ডিলিট করতে পারবেন। সময়সীমা পার হলে বা ডেলিভার্ড হলে বাতিল/ডিলিট বন্ধ হয়ে যাবে।
               </p>
             </div>
           </div>

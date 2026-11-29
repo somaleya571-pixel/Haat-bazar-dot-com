@@ -16,7 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
-import { formatCurrency } from '../utils/pricing';
+import { formatCurrency, formatLocalizedNumber } from '../utils/pricing';
 import { getOrderCancellationStatus } from '../utils/order';
 import { Order } from '../types';
 
@@ -154,7 +154,7 @@ export const MyOrdersPage: React.FC = () => {
                   isSelected ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
                 }`}
               >
-                {count}
+                {formatLocalizedNumber(count, language)}
               </span>
             </button>
           );
@@ -236,8 +236,8 @@ export const MyOrdersPage: React.FC = () => {
                         />
                         <div>
                           <p className="font-semibold text-gray-900">{item.nameBn || item.name}</p>
-                          <span className="text-[11px] text-gray-400">
-                            {item.quantity} x {formatCurrency(item.price, language)}
+                          <span className="text-[11px] text-gray-400 tabular-nums">
+                            {formatLocalizedNumber(item.quantity, language)} x {formatCurrency(item.price, language)}
                           </span>
                         </div>
                       </div>
@@ -370,7 +370,9 @@ export const MyOrdersPage: React.FC = () => {
               </p>
               <p className="flex justify-between">
                 <span className="text-gray-500">পণ্য সংখ্যা:</span>
-                <span className="text-gray-800 dark:text-gray-200">{cancellingOrder.items.length} টি আইটেম</span>
+                <span className="text-gray-800 dark:text-gray-200 tabular-nums">
+                  {formatLocalizedNumber(cancellingOrder.items.length, language)} টি আইটেম
+                </span>
               </p>
             </div>
 
@@ -399,8 +401,8 @@ export const MyOrdersPage: React.FC = () => {
               )}
             </div>
 
-            <p className="text-[11px] text-gray-500 leading-relaxed">
-              নির্ধারিত {cancellationHours} ঘণ্টার সময়সীমার মধ্যে অর্ডার বাতিল করলে আপনার কোনো চার্জ কাটা হবে না। নিশ্চিত করতে নিচের বাটনে চাপ দিন।
+            <p className="text-[11px] text-gray-500 leading-relaxed tabular-nums">
+              নির্ধারিত {formatLocalizedNumber(cancellationHours, language)} ঘণ্টার সময়সীমার মধ্যে অর্ডার বাতিল করলে আপনার কোনো চার্জ কাটা হবে না। নিশ্চিত করতে নিচের বাটনে চাপ দিন।
             </p>
 
             <div className="pt-2 flex gap-3">
@@ -446,8 +448,8 @@ export const MyOrdersPage: React.FC = () => {
               </button>
             </div>
 
-            <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
-              আপনি কি নিশ্চিত যে অর্ডার <strong className="font-mono text-[#007A3D]">{deletingOrder.id}</strong> ({formatCurrency(deletingOrder.totalAmount, language)}) স্থায়ীভাবে মুছে ফেলতে চান? নির্ধারিত {cancellationHours} ঘণ্টার মধ্যে এটি ডিলিট করা সম্ভব।
+            <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed tabular-nums">
+              আপনি কি নিশ্চিত যে অর্ডার <strong className="font-mono text-[#007A3D]">{deletingOrder.id}</strong> ({formatCurrency(deletingOrder.totalAmount, language)}) স্থায়ীভাবে মুছে ফেলতে চান? নির্ধারিত {formatLocalizedNumber(cancellationHours, language)} ঘণ্টার মধ্যে এটি ডিলিট করা সম্ভব।
             </p>
 
             <div className="pt-2 flex gap-3">

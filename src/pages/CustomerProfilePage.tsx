@@ -38,6 +38,7 @@ import { useShop } from '../context/ShopContext';
 import { CloudinaryImageUploader } from '../components/CloudinaryImageUploader';
 import { FormFooter } from '../components/FormFooter';
 import { isRealCustomerId } from '../utils/customerSync';
+import { formatLocalizedNumber, toBengaliDigits } from '../utils/pricing';
 
 type ProfileMenuTab = 'overview' | 'settings' | 'contact' | 'services';
 
@@ -46,7 +47,7 @@ export const CustomerProfilePage: React.FC = () => {
     customer,
     updateCustomerProfile,
     orders,
-    wishlist,
+    savedItems,
     navigateTo,
     language,
     showToast,
@@ -424,24 +425,30 @@ export const CustomerProfilePage: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <button
               onClick={() => navigateTo('my-orders')}
-              className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-[#007A3D] transition-all text-left group shadow-2xs"
+              className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-[#007A3D] transition-all text-left group shadow-2xs cursor-pointer"
             >
               <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 w-fit mb-2">
                 <Package className="w-5 h-5" />
               </div>
               <h4 className="font-bold text-xs text-gray-900 group-hover:text-[#007A3D]">আমার অর্ডার</h4>
-              <p className="text-[11px] text-gray-400 mt-0.5">{orders.length} টি অর্ডার রেকর্ড</p>
+              <p className="text-[11px] text-gray-500 mt-0.5 tabular-nums">
+                {formatLocalizedNumber(orders.length, language)} {language === 'bn' ? 'টি অর্ডার রেকর্ড' : 'order records'}
+              </p>
             </button>
 
             <button
-              onClick={() => navigateTo('wishlist')}
-              className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-[#007A3D] transition-all text-left group shadow-2xs"
+              onClick={() => navigateTo('saved-items')}
+              className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-[#007A3D] transition-all text-left group shadow-2xs cursor-pointer"
             >
               <div className="p-2 rounded-xl bg-rose-50 text-rose-600 w-fit mb-2">
                 <Heart className="w-5 h-5" />
               </div>
-              <h4 className="font-bold text-xs text-gray-900 group-hover:text-[#007A3D]">উইশলিস্ট</h4>
-              <p className="text-[11px] text-gray-400 mt-0.5">{wishlist.length} টি সংরক্ষিত পণ্য</p>
+              <h4 className="font-bold text-xs text-gray-900 group-hover:text-[#007A3D]">
+                {language === 'bn' ? 'সংরক্ষিত পণ্য' : 'Saved Items'}
+              </h4>
+              <p className="text-[11px] text-gray-500 mt-0.5 tabular-nums">
+                {formatLocalizedNumber(savedItems.length, language)} {language === 'bn' ? 'টি সংরক্ষিত পণ্য' : 'saved items'}
+              </p>
             </button>
 
             <button
@@ -895,7 +902,9 @@ export const CustomerProfilePage: React.FC = () => {
                   className="px-4 py-2.5 bg-white text-[#007A3D] hover:bg-emerald-50 rounded-2xl text-xs font-black shadow-md flex items-center justify-center gap-2 shrink-0 transition-transform hover:scale-102"
                 >
                   <Phone className="w-4 h-4 text-emerald-700 animate-pulse" />
-                  <span>{officialContact.hotline}</span>
+                  <span className="tabular-nums">
+                    {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
+                  </span>
                 </a>
                 <a
                   href={`mailto:${officialContact.gmail}`}
@@ -911,7 +920,9 @@ export const CustomerProfilePage: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-emerald-600/50 text-xs">
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-emerald-300" />
-                <span>{officialContact.supportHours}</span>
+                <span className="tabular-nums">
+                  {language === 'bn' ? toBengaliDigits(officialContact.supportHours) : officialContact.supportHours}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-300" />
@@ -936,8 +947,12 @@ export const CustomerProfilePage: React.FC = () => {
                 <PhoneCall className="w-5 h-5" />
               </div>
               <h4 className="font-bold text-xs text-gray-900">অফিশিয়াল ফোন হটলাইন</h4>
-              <p className="text-xs font-mono font-bold text-[#007A3D]">{officialContact.hotline}</p>
-              <p className="text-[11px] text-gray-500">টোল-ফ্রি ও সরাসরি কল সার্ভিস ({officialContact.supportHours})</p>
+              <p className="text-xs font-mono font-bold text-[#007A3D] tabular-nums">
+                {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
+              </p>
+              <p className="text-[11px] text-gray-500 tabular-nums">
+                টোল-ফ্রি ও সরাসরি কল সার্ভিস ({language === 'bn' ? toBengaliDigits(officialContact.supportHours) : officialContact.supportHours})
+              </p>
               <a
                 href={`tel:${officialContact.hotline.replace(/\s+/g, '')}`}
                 className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#007A3D] hover:underline"

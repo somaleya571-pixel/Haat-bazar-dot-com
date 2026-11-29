@@ -10,7 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
-import { formatCurrency } from '../utils/pricing';
+import { formatCurrency, formatLocalizedNumber } from '../utils/pricing';
 
 export const ReturnsRefundsPage: React.FC = () => {
   const { returns, submitReturnRequest, orders, pageParams, navigateTo, language, showToast } =
@@ -137,7 +137,7 @@ export const ReturnsRefundsPage: React.FC = () => {
               <option value="">অর্ডার নির্বাচন করুন...</option>
               {deliveredOrders.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.id} - ৳{o.totalAmount} ({o.date})
+                  {o.id} - {formatCurrency(o.totalAmount, language)} ({o.date})
                 </option>
               ))}
             </select>
@@ -156,7 +156,7 @@ export const ReturnsRefundsPage: React.FC = () => {
               <option value="">পণ্য নির্বাচন করুন...</option>
               {currentOrder?.items.map((item) => (
                 <option key={item.productId} value={item.productId}>
-                  {item.nameBn || item.name} ({item.quantity} টি - ৳{item.price * item.quantity})
+                  {item.nameBn || item.name} ({formatLocalizedNumber(item.quantity, language)} টি - {formatCurrency(item.price * item.quantity, language)})
                 </option>
               ))}
             </select>
@@ -235,8 +235,8 @@ export const ReturnsRefundsPage: React.FC = () => {
 
       {/* Return Requests History */}
       <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-4">
-        <h3 className="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2.5">
-          আপনার পূর্ববর্তী রিটার্ন ও রিফান্ড ইতিহাস ({returns.length})
+        <h3 className="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2.5 tabular-nums">
+          আপনার পূর্ববর্তী রিটার্ন ও রিফান্ড ইতিহাস ({formatLocalizedNumber(returns.length, language)})
         </h3>
 
         <div className="space-y-3">

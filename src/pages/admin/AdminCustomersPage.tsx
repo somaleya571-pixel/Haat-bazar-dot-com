@@ -26,6 +26,7 @@ import {
   filterOrdersForCustomer,
   filterTicketsForCustomer,
 } from '../../utils/customerSync';
+import { formatCurrency, formatLocalizedNumber } from '../../utils/pricing';
 
 const CustomerAvatar: React.FC<{
   avatar?: string;
@@ -196,13 +197,19 @@ export const AdminCustomersPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <span className="text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-[#006B35] dark:text-emerald-300 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800/60 tabular-nums">
-            {isBn ? `সক্রিয়: ${activeCount} জন` : `Active: ${activeCount}`}
+            {isBn
+              ? `সক্রিয়: ${formatLocalizedNumber(activeCount, adminLanguage)} জন`
+              : `Active: ${formatLocalizedNumber(activeCount, adminLanguage)}`}
           </span>
           <span className="text-xs font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800/60 tabular-nums">
-            {isBn ? `ডিজেবল: ${suspendedCount} জন` : `Disabled: ${suspendedCount}`}
+            {isBn
+              ? `ডিজেবল: ${formatLocalizedNumber(suspendedCount, adminLanguage)} জন`
+              : `Disabled: ${formatLocalizedNumber(suspendedCount, adminLanguage)}`}
           </span>
           <span className="text-xs font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800/60 tabular-nums">
-            {isBn ? `ক্যানসেল: ${cancelledCount} জন` : `Cancelled: ${cancelledCount}`}
+            {isBn
+              ? `ক্যানসেল: ${formatLocalizedNumber(cancelledCount, adminLanguage)} জন`
+              : `Cancelled: ${formatLocalizedNumber(cancelledCount, adminLanguage)}`}
           </span>
         </div>
       </div>
@@ -234,7 +241,9 @@ export const AdminCustomersPage: React.FC = () => {
             className="px-3 py-2 rounded-xl border border-slate-300 dark:border-[#27392c] bg-white dark:bg-[#1a271e] font-bold text-slate-700 dark:text-slate-200 outline-hidden cursor-pointer"
           >
             <option value="all">
-              {isBn ? `সকল গ্রাহক (${customersList.length})` : `All Customers (${customersList.length})`}
+              {isBn
+                ? `সকল গ্রাহক (${formatLocalizedNumber(customersList.length, adminLanguage)})`
+                : `All Customers (${formatLocalizedNumber(customersList.length, adminLanguage)})`}
             </option>
             <option value="Active">{isBn ? 'সক্রিয় গ্রাহক (Active)' : 'Active Only'}</option>
             <option value="Suspended">{isBn ? 'ডিজেবল একাউন্ট (Disabled)' : 'Disabled Only'}</option>
@@ -315,7 +324,7 @@ export const AdminCustomersPage: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3.5 pr-3 font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      ৳{computedSpent.toLocaleString()}
+                      {formatCurrency(computedSpent, adminLanguage)}
                     </td>
                     <td className="py-3.5 pr-3">
                       <span
@@ -523,7 +532,10 @@ export const AdminCustomersPage: React.FC = () => {
                   <span>{isBn ? 'মোট অর্ডার' : 'Total Orders'}</span>
                 </span>
                 <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-0.5">
-                  {Math.max(liveCustomer.totalOrders || 0, customerOrders.length)}
+                  {formatLocalizedNumber(
+                    Math.max(liveCustomer.totalOrders || 0, customerOrders.length),
+                    adminLanguage
+                  )}
                 </p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#1a271e] border border-slate-200 dark:border-[#27392c]">
@@ -532,11 +544,13 @@ export const AdminCustomersPage: React.FC = () => {
                   <span>{isBn ? 'মোট ব্যয়' : 'Total Spent'}</span>
                 </span>
                 <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums mt-0.5">
-                  ৳
-                  {Math.max(
-                    liveCustomer.totalSpent || 0,
-                    customerOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0)
-                  ).toLocaleString()}
+                  {formatCurrency(
+                    Math.max(
+                      liveCustomer.totalSpent || 0,
+                      customerOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0)
+                    ),
+                    adminLanguage
+                  )}
                 </p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#1a271e] border border-slate-200 dark:border-[#27392c]">
@@ -624,8 +638,8 @@ export const AdminCustomersPage: React.FC = () => {
             <div className="space-y-2">
               <h4 className="font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between">
                 <span>{isBn ? 'গ্রাহকের অর্ডার ইতিহাস' : 'Customer Order History'}</span>
-                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                  {customerOrders.length} {isBn ? 'টি অর্ডার' : 'orders'}
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  {formatLocalizedNumber(customerOrders.length, adminLanguage)} {isBn ? 'টি অর্ডার' : 'orders'}
                 </span>
               </h4>
               {customerOrders.length > 0 ? (
@@ -644,15 +658,15 @@ export const AdminCustomersPage: React.FC = () => {
                             {ord.date}
                           </span>
                         </div>
-                        <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 truncate">
+                        <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 truncate tabular-nums">
                           {isBn
-                            ? `আইটেম: ${ord.items.length} টি (${ord.paymentMethod})`
-                            : `${ord.items.length} items (${ord.paymentMethod})`}
+                            ? `আইটেম: ${formatLocalizedNumber(ord.items.length, adminLanguage)} টি (${ord.paymentMethod})`
+                            : `${formatLocalizedNumber(ord.items.length, adminLanguage)} items (${ord.paymentMethod})`}
                         </p>
                       </div>
                       <div className="text-right shrink-0">
                         <p className="font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                          ৳{ord.totalAmount.toLocaleString()}
+                          {formatCurrency(ord.totalAmount, adminLanguage)}
                         </p>
                         <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md inline-block mt-0.5">
                           {ord.status}

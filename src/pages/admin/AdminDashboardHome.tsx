@@ -15,7 +15,11 @@ import {
   Store,
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
-import { calculateEffectivePrice } from '../../utils/pricing';
+import {
+  calculateEffectivePrice,
+  formatCurrency,
+  formatLocalizedNumber,
+} from '../../utils/pricing';
 import { AdminMenuTab } from '../../types';
 
 function parseOrderDate(dateStr: string | undefined): Date | null {
@@ -113,10 +117,10 @@ export const AdminDashboardHome: React.FC = () => {
     {
       id: 'revenue',
       title: isBn ? 'মোট বিক্রয়' : 'Total Sales',
-      value: `৳${totalSales.toLocaleString()}`,
+      value: formatCurrency(totalSales, adminLanguage),
       meta: isBn
-        ? `গড় অর্ডার: ৳${avgOrderValue.toLocaleString()}`
-        : `Avg order: ৳${avgOrderValue.toLocaleString()}`,
+        ? `গড় অর্ডার: ${formatCurrency(avgOrderValue, adminLanguage)}`
+        : `Avg order: ${formatCurrency(avgOrderValue, adminLanguage)}`,
       actionLabel: isBn ? 'রিপোর্ট দেখুন' : 'View Reports',
       icon: Wallet,
       iconBg: 'bg-emerald-50 dark:bg-emerald-950/70 text-[#006B35] dark:text-emerald-400',
@@ -125,10 +129,10 @@ export const AdminDashboardHome: React.FC = () => {
     {
       id: 'orders',
       title: isBn ? 'অর্ডার ও ডেলিভারি' : 'Orders & Fulfillment',
-      value: totalOrders.toString(),
+      value: formatLocalizedNumber(totalOrders, adminLanguage),
       meta: isBn
-        ? `${pendingOrders} অপেক্ষমাণ · ${deliveredOrders} সম্পন্ন`
-        : `${pendingOrders} pending · ${deliveredOrders} delivered`,
+        ? `${formatLocalizedNumber(pendingOrders, adminLanguage)} অপেক্ষমাণ · ${formatLocalizedNumber(deliveredOrders, adminLanguage)} সম্পন্ন`
+        : `${formatLocalizedNumber(pendingOrders, adminLanguage)} pending · ${formatLocalizedNumber(deliveredOrders, adminLanguage)} delivered`,
       actionLabel: isBn ? 'অর্ডার ম্যানেজ' : 'Manage Orders',
       icon: ShoppingCart,
       iconBg: 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400',
@@ -137,10 +141,10 @@ export const AdminDashboardHome: React.FC = () => {
     {
       id: 'products',
       title: isBn ? 'পণ্য ক্যাটালগ' : 'Product Catalog',
-      value: totalProducts.toString(),
+      value: formatLocalizedNumber(totalProducts, adminLanguage),
       meta: isBn
-        ? `${inStockCount} স্টকে · ${discountedProductsCount} ছাড়ে`
-        : `${inStockCount} in stock · ${discountedProductsCount} discounted`,
+        ? `${formatLocalizedNumber(inStockCount, adminLanguage)} স্টকে · ${formatLocalizedNumber(discountedProductsCount, adminLanguage)} ছাড়ে`
+        : `${formatLocalizedNumber(inStockCount, adminLanguage)} in stock · ${formatLocalizedNumber(discountedProductsCount, adminLanguage)} discounted`,
       actionLabel: isBn ? 'পণ্য পরিচালনা' : 'Manage Products',
       icon: Package,
       iconBg: 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400',
@@ -151,7 +155,7 @@ export const AdminDashboardHome: React.FC = () => {
     {
       id: 'pending-queue',
       title: isBn ? 'অপেক্ষমাণ প্রক্রিয়া' : 'Pending Queue',
-      value: pendingOrders.toString(),
+      value: formatLocalizedNumber(pendingOrders, adminLanguage),
       meta: isBn
         ? 'কনফার্মেশন ও প্যাকিং বাকি'
         : 'Awaiting confirmation or packing',
@@ -163,7 +167,7 @@ export const AdminDashboardHome: React.FC = () => {
     {
       id: 'low-stock',
       title: isBn ? 'কম স্টক সতর্কতা' : 'Low Stock Alerts',
-      value: lowStockCount.toString(),
+      value: formatLocalizedNumber(lowStockCount, adminLanguage),
       meta: isBn
         ? '১০ বা তার কম ইউনিট বাকি'
         : 'Products with 10 or fewer units',
@@ -175,10 +179,10 @@ export const AdminDashboardHome: React.FC = () => {
     {
       id: 'customers',
       title: isBn ? 'নিবন্ধিত গ্রাহক' : 'Customers',
-      value: totalCustomers.toString(),
+      value: formatLocalizedNumber(totalCustomers, adminLanguage),
       meta: isBn
-        ? `${activeCustomersCount} সক্রিয় · ${sellers.length} সেলার`
-        : `${activeCustomersCount} active · ${sellers.length} sellers`,
+        ? `${formatLocalizedNumber(activeCustomersCount, adminLanguage)} সক্রিয় · ${formatLocalizedNumber(sellers.length, adminLanguage)} সেলার`
+        : `${formatLocalizedNumber(activeCustomersCount, adminLanguage)} active · ${formatLocalizedNumber(sellers.length, adminLanguage)} sellers`,
       actionLabel: isBn ? 'গ্রাহক তালিকা' : 'View Customers',
       icon: Users,
       iconBg: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400',
@@ -189,10 +193,10 @@ export const AdminDashboardHome: React.FC = () => {
     {
       id: 'couriers',
       title: isBn ? 'কুরিয়ার নেটওয়ার্ক' : 'Courier Network',
-      value: `${activeCouriersCount}/${couriers.length}`,
+      value: `${formatLocalizedNumber(activeCouriersCount, adminLanguage)}/${formatLocalizedNumber(couriers.length, adminLanguage)}`,
       meta: isBn
-        ? `সাফল্য হার: ${deliverySuccessRate}%`
-        : `Delivery rate: ${deliverySuccessRate}%`,
+        ? `সাফল্য হার: ${formatLocalizedNumber(deliverySuccessRate, adminLanguage)}%`
+        : `Delivery rate: ${formatLocalizedNumber(deliverySuccessRate, adminLanguage)}%`,
       actionLabel: isBn ? 'কুরিয়ার সেটআপ' : 'Courier Setup',
       icon: Truck,
       iconBg: 'bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400',
@@ -201,10 +205,10 @@ export const AdminDashboardHome: React.FC = () => {
     {
       id: 'support',
       title: isBn ? 'সাপোর্ট ও রিভিউ' : 'Support & Reviews',
-      value: openTicketsCount.toString(),
+      value: formatLocalizedNumber(openTicketsCount, adminLanguage),
       meta: isBn
-        ? `${approvedReviewsCount} রিভিউ (${pendingReviewsCount} অপেক্ষমাণ)`
-        : `${approvedReviewsCount} reviews (${pendingReviewsCount} pending)`,
+        ? `${formatLocalizedNumber(approvedReviewsCount, adminLanguage)} রিভিউ (${formatLocalizedNumber(pendingReviewsCount, adminLanguage)} অপেক্ষমাণ)`
+        : `${formatLocalizedNumber(approvedReviewsCount, adminLanguage)} reviews (${formatLocalizedNumber(pendingReviewsCount, adminLanguage)} pending)`,
       actionLabel: isBn ? 'সাপোর্ট খুলুন' : 'Open Helpdesk',
       icon: openTicketsCount > 0 ? Headphones : Star,
       iconBg: 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400',
@@ -213,7 +217,7 @@ export const AdminDashboardHome: React.FC = () => {
     {
       id: 'payments',
       title: isBn ? 'পেমেন্ট ও স্টোর সেটিংস' : 'Payments & Settings',
-      value: enabledPaymentMethods.length.toString(),
+      value: formatLocalizedNumber(enabledPaymentMethods.length, adminLanguage),
       meta:
         enabledPaymentMethods.length > 0
           ? enabledPaymentMethods.join(' · ')

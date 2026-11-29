@@ -491,12 +491,73 @@ export function getDaysUntilExpiry(expiryDateStr: string, now: Date = new Date()
   return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 }
 
+const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+
+export function toBengaliDigits(value: string | number): string {
+  return String(value).replace(/\d/g, (d) => BENGALI_DIGITS[parseInt(d, 10)] ?? d);
+}
+
+export function toEnglishDigits(value: string | number): string {
+  return String(value).replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6));
+}
+
+export function formatLocalizedNumber(
+  value: number | string,
+  locale: 'bn' | 'en' = 'bn',
+  options?: {
+    minimumFractionDigits?: number;
+    maximumFractionDigits?: number;
+    useGrouping?: boolean;
+  }
+): string {
+  if (typeof value === 'string') {
+    return locale === 'bn' ? toBengaliDigits(value) : toEnglishDigits(value);
+  }
+
+  if (!Number.isFinite(value)) {
+    return locale === 'bn' ? '০' : '0';
+  }
+
+  const hasFractionOpts =
+    options?.minimumFractionDigits !== undefined || options?.maximumFractionDigits !== undefined;
+
+  if (locale === 'bn') {
+    const raw = hasFractionOpts || options?.useGrouping
+      ? new Intl.NumberFormat('en-US', {
+          useGrouping: options?.useGrouping ?? false,
+          minimumFractionDigits: options?.minimumFractionDigits,
+          maximumFractionDigits: options?.maximumFractionDigits,
+        }).format(value)
+      : String(value);
+    return toBengaliDigits(raw);
+  }
+
+  if (hasFractionOpts || options?.useGrouping !== undefined) {
+    return new Intl.NumberFormat('en-US', {
+      useGrouping: options?.useGrouping ?? true,
+      minimumFractionDigits: options?.minimumFractionDigits,
+      maximumFractionDigits: options?.maximumFractionDigits,
+    }).format(value);
+  }
+
+  return value.toLocaleString('en-US');
+}
+
+export function parseLocalizedNumber(input: string): number | null {
+  const normalized = toEnglishDigits(input)
+    .replace(/[৳,\s]/g, '')
+    .trim();
+  if (!normalized) return null;
+  if (!/^-?\d+(\.\d+)?$/.test(normalized)) return null;
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return parsed;
+}
+
 export function formatCurrency(amount: number, locale: 'bn' | 'en' = 'bn'): string {
   if (locale === 'bn') {
-    const bengaliDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
     const formatted = Math.round(amount).toString();
-    const bnFormatted = formatted.replace(/\d/g, (d) => bengaliDigits[parseInt(d, 10)]);
-    return `৳${bnFormatted}`;
+    return `৳${toBengaliDigits(formatted)}`;
   }
   return `৳${Math.round(amount).toLocaleString('en-US')}`;
 }

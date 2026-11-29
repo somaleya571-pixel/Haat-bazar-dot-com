@@ -2,9 +2,10 @@ import React from 'react';
 import { Home, Grid, Heart, ShoppingBag, User } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { PageId } from '../types';
+import { formatLocalizedNumber } from '../utils/pricing';
 
 export const BottomNav: React.FC = () => {
-  const { currentPage, navigateTo, language, cart, wishlist } = useShop();
+  const { currentPage, navigateTo, language, cart, savedItems } = useShop();
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
@@ -28,11 +29,11 @@ export const BottomNav: React.FC = () => {
       icon: <Grid className="w-5 h-5" />,
     },
     {
-      id: 'wishlist',
-      labelEn: 'Wishlist',
-      labelBn: 'উইশলিস্ট',
+      id: 'saved-items',
+      labelEn: 'Saved Items',
+      labelBn: 'সংরক্ষিত',
       icon: <Heart className="w-5 h-5" />,
-      badge: wishlist.length > 0 ? wishlist.length : undefined,
+      badge: savedItems.length > 0 ? savedItems.length : undefined,
     },
     {
       id: 'cart',
@@ -71,8 +72,8 @@ export const BottomNav: React.FC = () => {
               <div className="relative">
                 {item.icon}
                 {item.badge !== undefined && item.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2 bg-[#007A3D] text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold ring-2 ring-white dark:ring-[#141f17]">
-                    {item.badge}
+                  <span className="absolute -top-1.5 -right-2.5 bg-[#007A3D] text-white text-[10px] min-w-[1.125rem] h-[1.125rem] px-1 rounded-full flex items-center justify-center font-bold tabular-nums leading-none ring-2 ring-white dark:ring-[#141f17]">
+                    {formatLocalizedNumber(item.badge, language)}
                   </span>
                 )}
               </div>

@@ -116,9 +116,34 @@ test('isProductExpired detects past dates accurately', () => {
   assert.ok(getDaysUntilExpiry('2026-11-16T12:00:00Z', now) > 0);
 });
 
-test('formatCurrency formats Bengali digits correctly', () => {
+test('formatCurrency and Bengali numeral helpers format and parse 1 to 10000+ accurately', async () => {
+  const {
+    formatLocalizedNumber,
+    parseLocalizedNumber,
+    toBengaliDigits,
+    toEnglishDigits,
+  } = await import('./pricing');
+
   const formatted = formatCurrency(500, 'bn');
   assert.equal(formatted, '৳৫০০');
+  assert.equal(formatCurrency(10000, 'bn'), '৳১০০০০');
+
+  assert.equal(formatLocalizedNumber(1, 'bn'), '১');
+  assert.equal(formatLocalizedNumber(10, 'bn'), '১০');
+  assert.equal(formatLocalizedNumber(100, 'bn'), '১০০');
+  assert.equal(formatLocalizedNumber(1000, 'bn'), '১০০০');
+  assert.equal(formatLocalizedNumber(10000, 'bn'), '১০০০০');
+  assert.equal(formatLocalizedNumber(4.8, 'bn', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), '৪.৮');
+  assert.equal(formatLocalizedNumber('05', 'bn'), '০৫');
+  assert.equal(toBengaliDigits('1-10000'), '১-১০০০০');
+  assert.equal(toEnglishDigits('১-১০০০০'), '1-10000');
+
+  assert.equal(parseLocalizedNumber('১'), 1);
+  assert.equal(parseLocalizedNumber('৫০০'), 500);
+  assert.equal(parseLocalizedNumber('১০০০'), 1000);
+  assert.equal(parseLocalizedNumber('১০০০০'), 10000);
+  assert.equal(parseLocalizedNumber('৳ ১০,০০০'), 10000);
+  assert.equal(parseLocalizedNumber(''), null);
 });
 
 test('Bangladesh location cascading and validation works', () => {
@@ -460,13 +485,13 @@ test('privacyPreferences enforces essential cookies, persists toggles, and build
     },
     savedAddresses: [],
     orders: [],
-    wishlistIds: ['prod-1'],
+    savedItemIds: ['prod-1'],
     preferences: reloaded,
   });
 
   assert.equal(exported.platform, 'Haat Bazar.com');
   assert.equal(exported.accountProfile.name, 'Test Customer');
-  assert.deepEqual(exported.wishlistProductIds, ['prod-1']);
+  assert.deepEqual(exported.savedProductIds, ['prod-1']);
   assert.equal(exported.privacyPreferences.marketingCookies, true);
 
   safeStorage.removeItem(PRIVACY_PREFERENCES_STORAGE_KEY);

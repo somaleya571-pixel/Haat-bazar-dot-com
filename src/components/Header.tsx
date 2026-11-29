@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Phone,
   Search,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { BrandLogo } from './BrandLogo';
+import { formatLocalizedNumber, toBengaliDigits } from '../utils/pricing';
 
 interface HeaderProps {
   onOpenDrawer: () => void;
@@ -30,7 +31,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
     toggleCustomerTheme: toggleTheme,
     customer,
     cart,
-    wishlist,
+    savedItems,
     notifications,
     searchQuery,
     setSearchQuery,
@@ -39,13 +40,21 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
 
   const [inputVal, setInputVal] = useState(searchQuery);
 
+  useEffect(() => {
+    setInputVal(searchQuery);
+  }, [searchQuery]);
+
   const unreadNotifs = notifications.filter((n) => !n.isRead).length;
   const cartItemCount = cart.reduce((total, item) => total + item.quantity, 0);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setSearchQuery(inputVal);
-    navigateTo('search', { query: inputVal });
+    if (currentPage !== 'home') {
+      navigateTo('home', { query: inputVal });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   return (
@@ -59,11 +68,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             title="কল করতে ক্লিক করুন"
           >
             <Phone className="w-3.5 h-3.5 text-yellow-300 animate-pulse" />
-            <span>হটলাইন: <strong>{officialContact.hotline}</strong></span>
+            <span>
+              {language === 'bn' ? 'হটলাইন:' : 'Hotline:'}{' '}
+              <strong className="tabular-nums">
+                {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
+              </strong>
+            </span>
           </a>
           <span className="hidden md:inline text-emerald-200">|</span>
-          <span className="hidden md:inline text-emerald-100">
-            {language === 'bn' ? officialContact.supportHours : '8:00 AM - 11:00 PM'}
+          <span className="hidden md:inline text-emerald-100 tabular-nums">
+            {language === 'bn' ? toBengaliDigits(officialContact.supportHours) : '8:00 AM - 11:00 PM'}
           </span>
         </div>
 
@@ -96,8 +110,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             <Bell className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{language === 'bn' ? 'বিজ্ঞপ্তি' : 'Notifs'}</span>
             {unreadNotifs > 0 && (
-              <span className="bg-red-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">
-                {unreadNotifs}
+              <span className="bg-red-500 text-white text-[10px] min-w-[1.125rem] h-[1.125rem] px-1 rounded-full flex items-center justify-center font-bold tabular-nums leading-none">
+                {formatLocalizedNumber(unreadNotifs, language)}
               </span>
             )}
           </button>
@@ -119,20 +133,30 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             <input
               type="text"
               value={inputVal}
-              onChange={(e) => setInputVal(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setInputVal(next);
+                if (currentPage === 'home') {
+                  setSearchQuery(next);
+                }
+              }}
               placeholder={
                 language === 'bn'
                   ? '১,০০০+ নিত্যপ্রয়োজনীয় বাজার, টাটকা সবজি, মসলা খুঁজুন...'
                   : 'Search 1,000+ daily groceries, fresh produce, spices...'
               }
-              className="w-full pl-9 sm:pl-10 pr-20 sm:pr-24 py-1.5 sm:py-2 border-2 border-[#007A3D] rounded-full text-xs sm:text-sm focus:outline-hidden bg-gray-50/50"
+              className="w-full pl-9 sm:pl-10 pr-20 sm:pr-24 py-1.5 sm:py-2 border-2 border-[#007A3D] rounded-full text-xs sm:text-sm focus:outline-hidden bg-gray-50/50 tabular-nums"
             />
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             {inputVal && (
               <button
                 type="button"
-                onClick={() => setInputVal('')}
-                className="absolute right-16 sm:right-20 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                onClick={() => {
+                  setInputVal('');
+                  setSearchQuery('');
+                }}
+                aria-label={language === 'bn' ? 'সার্চ মুছুন' : 'Clear search'}
+                className="absolute right-16 sm:right-20 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -141,7 +165,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
               type="submit"
               className="absolute right-1 top-1 bottom-1 px-3 sm:px-4 bg-[#007A3D] hover:bg-[#006030] text-white rounded-full text-xs font-bold flex items-center justify-center transition-colors cursor-pointer"
             >
-              {language === 'bn' ? 'Search' : 'Search'}
+              {language === 'bn' ? 'খুঁজুন' : 'Search'}
             </button>
           </form>
 
@@ -178,7 +202,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
           </div>
         </div>
 
-        {/* ROW 2: Haat Bazar Logo on Left, Wishlist, Cart & Hamburger Menu on Right */}
+        {/* ROW 2: Haat Bazar Logo on Left, Saved Items, Cart & Hamburger Menu on Right */}
         <div className="flex items-center justify-between pt-1 border-t border-gray-100">
           {/* Left: Replaceable Official Haat Bazar Logo */}
           <BrandLogo
@@ -188,21 +212,21 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             showSlogan
           />
 
-          {/* Right: Wishlist, Cart & Three-Line Hamburger Menu */}
+          {/* Right: Saved Items, Cart & Three-Line Hamburger Menu */}
           <div className="flex items-center gap-2 sm:gap-2.5">
-            {/* Wishlist Button */}
+            {/* Saved Items Button */}
             <button
-              onClick={() => navigateTo('wishlist')}
-              className={`p-2 rounded-full border border-gray-200 text-gray-700 hover:text-[#007A3D] hover:border-[#007A3D] relative transition-colors bg-white ${
-                currentPage === 'wishlist' ? 'bg-emerald-50 text-[#007A3D] border-[#007A3D]' : ''
+              onClick={() => navigateTo('saved-items')}
+              className={`p-2 rounded-full border border-gray-200 text-gray-700 hover:text-[#007A3D] hover:border-[#007A3D] relative transition-colors bg-white cursor-pointer ${
+                currentPage === 'saved-items' ? 'bg-emerald-50 text-[#007A3D] border-[#007A3D]' : ''
               }`}
-              title="Wishlist"
-              aria-label="Wishlist"
+              title={language === 'bn' ? 'সংরক্ষিত পণ্য (Saved Items)' : 'Saved Items'}
+              aria-label="Saved Items"
             >
               <Heart className="w-4 h-4" />
-              {wishlist.length > 0 && (
-                <span className="absolute -top-1 -right-1 bg-[#a82020] text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">
-                  {wishlist.length}
+              {savedItems.length > 0 && (
+                <span className="absolute -top-1 -right-1 bg-[#a82020] text-white text-[10px] min-w-[1.125rem] h-[1.125rem] px-1 rounded-full flex items-center justify-center font-bold tabular-nums leading-none">
+                  {formatLocalizedNumber(savedItems.length, language)}
                 </span>
               )}
             </button>
@@ -210,7 +234,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             {/* Shopping Cart Button */}
             <button
               onClick={() => navigateTo('cart')}
-              className={`p-2 rounded-full border border-gray-200 text-gray-700 hover:text-[#007A3D] hover:border-[#007A3D] relative transition-colors bg-white ${
+              className={`p-2 rounded-full border border-gray-200 text-gray-700 hover:text-[#007A3D] hover:border-[#007A3D] relative transition-colors bg-white cursor-pointer ${
                 currentPage === 'cart' ? 'bg-emerald-50 text-[#007A3D] border-[#007A3D]' : ''
               }`}
               title="Shopping Cart"
@@ -218,8 +242,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             >
               <ShoppingCart className="w-4 h-4" />
               {cartItemCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-[#007A3D] text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">
-                  {cartItemCount}
+                <span className="absolute -top-1 -right-1 bg-[#007A3D] text-white text-[10px] min-w-[1.125rem] h-[1.125rem] px-1 rounded-full flex items-center justify-center font-bold tabular-nums leading-none">
+                  {formatLocalizedNumber(cartItemCount, language)}
                 </span>
               )}
             </button>

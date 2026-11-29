@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { Product } from '../../types';
-import { calculateEffectivePrice, formatCurrency } from '../../utils/pricing';
+import { calculateEffectivePrice, formatCurrency, formatLocalizedNumber } from '../../utils/pricing';
 import {
   sanitizeBengaliName,
   isValidBengaliName,
@@ -46,7 +46,7 @@ const PRODUCT_CATEGORIES = [
 ];
 
 export const AdminProductsPage: React.FC = () => {
-  const { products, addProduct, updateProduct, deleteProduct, showToast } = useShop();
+  const { products, addProduct, updateProduct, deleteProduct, adminLanguage, showToast } = useShop();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -301,7 +301,9 @@ export const AdminProductsPage: React.FC = () => {
             onChange={(e) => setSelectedCategory(e.target.value)}
             className="w-full md:w-auto p-2 rounded-xl border border-gray-300 bg-white font-bold text-gray-700 focus:border-[#006B35] outline-hidden"
           >
-            <option value="all">সকল ক্যাটাগরি (All Categories - {products.length})</option>
+            <option value="all">
+              সকল ক্যাটাগরি (All Categories - {formatLocalizedNumber(products.length, adminLanguage)})
+            </option>
             {PRODUCT_CATEGORIES.map((cat) => (
               <option key={cat.id} value={cat.id}>
                 {cat.nameBn}
@@ -315,7 +317,7 @@ export const AdminProductsPage: React.FC = () => {
       <div className="bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-xs space-y-4">
         <div className="flex items-center justify-between border-b border-gray-100 pb-3">
           <span className="text-xs font-bold text-gray-500">
-            মোট তালিকাভুক্ত পণ্য: <strong>{filteredProducts.length}</strong> টি
+            মোট তালিকাভুক্ত পণ্য: <strong>{formatLocalizedNumber(filteredProducts.length, adminLanguage)}</strong> টি
           </span>
           <span className="text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full font-bold">
             কাস্টমার প্যানেলে সরাসরি সিঙ্ক্রোনাইজড
@@ -368,18 +370,20 @@ export const AdminProductsPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-3 font-semibold text-gray-700">{prod.category}</td>
-                    <td className="py-3 font-semibold text-gray-600">৳{prod.regularPrice}</td>
+                    <td className="py-3 font-semibold text-gray-600">
+                      {formatCurrency(prod.regularPrice, adminLanguage)}
+                    </td>
                     <td className="py-3">
                       {prod.discountPercentage > 0 ? (
                         <span className="bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md font-bold text-[10px]">
-                          {prod.discountPercentage}% OFF
+                          {formatLocalizedNumber(prod.discountPercentage, adminLanguage)}% OFF
                         </span>
                       ) : (
-                        <span className="text-gray-400">০%</span>
+                        <span className="text-gray-400">{adminLanguage === 'bn' ? '০%' : '0%'}</span>
                       )}
                     </td>
                     <td className="py-3 font-bold text-[#006B35] font-mono text-sm">
-                      ৳{priceCalc.effectivePrice}
+                      {formatCurrency(priceCalc.effectivePrice, adminLanguage)}
                     </td>
                     <td className="py-3">
                       <span
@@ -389,7 +393,7 @@ export const AdminProductsPage: React.FC = () => {
                             : 'bg-rose-50 text-rose-700'
                         }`}
                       >
-                        {prod.stock} টি
+                        {formatLocalizedNumber(prod.stock, adminLanguage)} টি
                       </span>
                     </td>
                     <td className="py-3 font-mono text-gray-600">{prod.expiryDate}</td>
@@ -600,11 +604,16 @@ export const AdminProductsPage: React.FC = () => {
                 />
                 {newProductForm.discountPercentage > 0 && newProductForm.regularPrice > 0 && (
                   <p className="text-[10px] font-bold text-[#006B35]">
-                    ডিসকাউন্ট পরবর্তী মূল্য: ৳
-                    {Math.round(
-                      newProductForm.regularPrice * (1 - newProductForm.discountPercentage / 100)
+                    ডিসকাউন্ট পরবর্তী মূল্য:{' '}
+                    {formatCurrency(
+                      Math.round(
+                        newProductForm.regularPrice * (1 - newProductForm.discountPercentage / 100)
+                      ),
+                      adminLanguage
                     )}{' '}
-                    <span className="text-gray-400 line-through">৳{newProductForm.regularPrice}</span>
+                    <span className="text-gray-400 line-through">
+                      {formatCurrency(newProductForm.regularPrice, adminLanguage)}
+                    </span>
                   </p>
                 )}
               </div>
@@ -1009,11 +1018,16 @@ export const AdminProductsPage: React.FC = () => {
                 />
                 {editingProduct.discountPercentage > 0 && editingProduct.regularPrice > 0 && (
                   <p className="text-[10px] font-bold text-[#006B35]">
-                    ডিসকাউন্ট পরবর্তী মূল্য: ৳
-                    {Math.round(
-                      editingProduct.regularPrice * (1 - editingProduct.discountPercentage / 100)
+                    ডিসকাউন্ট পরবর্তী মূল্য:{' '}
+                    {formatCurrency(
+                      Math.round(
+                        editingProduct.regularPrice * (1 - editingProduct.discountPercentage / 100)
+                      ),
+                      adminLanguage
                     )}{' '}
-                    <span className="text-gray-400 line-through">৳{editingProduct.regularPrice}</span>
+                    <span className="text-gray-400 line-through">
+                      {formatCurrency(editingProduct.regularPrice, adminLanguage)}
+                    </span>
                   </p>
                 )}
               </div>
