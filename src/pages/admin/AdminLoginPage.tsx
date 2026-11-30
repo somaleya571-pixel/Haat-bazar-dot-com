@@ -16,10 +16,6 @@ import {
 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { BrandLogo } from '../../components/BrandLogo';
-import {
-  MASTER_ADMIN_PASSWORD,
-  AUTHORIZED_SUPER_ADMIN_EMAILS,
-} from '../../utils/session';
 
 interface AdminLoginPageProps {
   conflictReason?: string | null;
@@ -32,8 +28,8 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 }) => {
   const { loginAdmin, navigateTo } = useShop();
 
-  const [email, setEmail] = useState<string>('tanzilahammed130@gmail.com');
-  const [password, setPassword] = useState<string>(MASTER_ADMIN_PASSWORD);
+  const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -194,47 +190,20 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tanzilahammed130@gmail.com"
+                  placeholder="owner@haatbazar.com"
                   required
+                  autoComplete="email"
                   disabled={lockoutSeconds > 0 || isLoading}
                   className="w-full pl-10 pr-3 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-xl text-xs font-medium text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#006B35] focus:border-transparent transition-all disabled:opacity-50"
                 />
-              </div>
-
-              {/* Quick account selector chips */}
-              <div className="flex items-center gap-1.5 mt-2 overflow-x-auto pb-1 text-[10px]">
-                <span className="text-gray-400 dark:text-gray-500 shrink-0">
-                  অনুমোদিত অ্যাকাউন্ট:
-                </span>
-                {AUTHORIZED_SUPER_ADMIN_EMAILS.slice(0, 2).map((acc) => (
-                  <button
-                    key={acc}
-                    type="button"
-                    onClick={() => setEmail(acc)}
-                    className={`px-2 py-0.5 rounded-md border text-[10px] font-mono transition-all cursor-pointer ${
-                      email === acc
-                        ? 'bg-emerald-50 border-emerald-400 text-emerald-800 dark:bg-emerald-950 dark:border-emerald-700 dark:text-emerald-300 font-bold'
-                        : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-400 hover:border-emerald-300'
-                    }`}
-                  >
-                    {acc.split('@')[0]}
-                  </button>
-                ))}
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
-                  অ্যাডমিন মাস্টার সিকিউরিটি কী (Password)
+                  অ্যাডমিন সিকিউরিটি পাসওয়ার্ড (Password)
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setPassword(MASTER_ADMIN_PASSWORD)}
-                  className="text-[10px] text-[#006B35] dark:text-emerald-400 hover:underline font-bold cursor-pointer"
-                >
-                  মাস্টার পাসওয়ার্ড বসান
-                </button>
               </div>
 
               <div className="relative">

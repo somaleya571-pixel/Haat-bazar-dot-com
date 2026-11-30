@@ -34,6 +34,47 @@ export function generateSessionId(): string {
   return `hb_sess_${Date.now()}_${randomPart}`;
 }
 
+export const ADMIN_CUSTOM_PASSWORD_KEY = 'hb_admin_custom_password';
+
+function getActiveMasterPassword(): string {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const custom = window.localStorage.getItem(ADMIN_CUSTOM_PASSWORD_KEY);
+      if (custom && custom.trim().length >= 6) {
+        return custom.trim();
+      }
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return MASTER_ADMIN_PASSWORD;
+}
+
+/**
+ * Updates the admin master security password after verifying the current one.
+ */
+export function updateAdminMasterPassword(
+  currentPassword: string,
+  newPassword: string
+): { success: boolean; error?: string } {
+  const active = getActiveMasterPassword();
+  if ((currentPassword || '').trim() !== active) {
+    return { success: false, error: 'বর্তমান পাসওয়ার্ডটি সঠিক নয়।' };
+  }
+  const cleanNew = (newPassword || '').trim();
+  if (cleanNew.length < 6) {
+    return { success: false, error: 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' };
+  }
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(ADMIN_CUSTOM_PASSWORD_KEY, cleanNew);
+    }
+  } catch {
+    return { success: false, error: 'পাসওয়ার্ড সংরক্ষণে সমস্যা হয়েছে।' };
+  }
+  return { success: true };
+}
+
 /**
  * Authenticates admin credentials
  */
@@ -63,7 +104,7 @@ export function verifyAdminCredentials(
     };
   }
 
-  if (trimmedPassword !== MASTER_ADMIN_PASSWORD) {
+  if (trimmedPassword !== getActiveMasterPassword()) {
     return {
       success: false,
       error: 'ভুল সিকিউরিটি পাসওয়ার্ড! অনুগ্রহ করে সঠিক ক্রেডেনশিয়াল ব্যবহার করুন।',

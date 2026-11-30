@@ -58,7 +58,6 @@ import {
   createOwnerSession,
   checkSessionConflict,
   isSessionActiveAndValid,
-  MASTER_ADMIN_PASSWORD,
 } from '../utils/session';
 import {
   collection,
@@ -614,8 +613,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const loginAdmin = (
-    email: string = 'tanzilahammed130@gmail.com',
-    password: string = MASTER_ADMIN_PASSWORD,
+    email: string = '',
+    password: string = '',
     role: AdminRole = 'Super Admin'
   ): { success: boolean; error?: string } => {
     const verified = verifyAdminCredentials(email, password);

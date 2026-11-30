@@ -1,19 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useShop } from '../../context/ShopContext';
-import { 
-  UserCheck, 
-  Shield, 
-  Key, 
-  Mail, 
-  Phone, 
-  CheckCircle, 
-  LogOut, 
-  Save, 
+import {
+  UserCheck,
+  Shield,
+  Key,
+  Mail,
+  Phone,
+  LogOut,
   Lock,
-  Award
+  Award,
 } from 'lucide-react';
 import { CloudinaryImageUploader } from '../../components/CloudinaryImageUploader';
 import { FormFooter } from '../../components/FormFooter';
+import { updateAdminMasterPassword } from '../../utils/session';
 
 export const AdminProfilePage: React.FC = () => {
   const { adminProfile, updateAdminProfile, logoutAdmin, showToast, navigateTo } = useShop();
@@ -44,6 +43,11 @@ export const AdminProfilePage: React.FC = () => {
     showToast('প্রোফাইল ফর্মের পরিবর্তনসমূহ রিসেট করা হয়েছে');
   };
 
+  const [avatarError, setAvatarError] = useState(false);
+  useEffect(() => {
+    setAvatarError(false);
+  }, [avatar]);
+
   // Password Modal
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -66,14 +70,15 @@ export const AdminProfilePage: React.FC = () => {
   const handleChangePassword = (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
-      showToast('New passwords do not match!');
+      showToast('নতুন পাসওয়ার্ড দুটি মেলেনি!');
       return;
     }
-    if (newPassword.length < 6) {
-      showToast('Password must be at least 6 characters long.');
+    const res = updateAdminMasterPassword(currentPassword, newPassword);
+    if (!res.success) {
+      showToast(res.error || 'পাসওয়ার্ড পরিবর্তন করা যায়নি।');
       return;
     }
-    showToast('Admin password changed successfully!');
+    showToast('অ্যাডমিন পাসওয়ার্ড সফলভাবে আপডেট করা হয়েছে!');
     setIsPasswordModalOpen(false);
     setCurrentPassword('');
     setNewPassword('');
@@ -124,13 +129,21 @@ export const AdminProfilePage: React.FC = () => {
         <div className="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
           <div className="text-center">
             <div className="relative inline-block">
-              <img
-                src={avatar}
-                alt={name}
-                className="w-24 h-24 rounded-2xl object-cover border-4 border-emerald-100 shadow-sm mx-auto"
-              />
+              {avatar && !avatarError ? (
+                <img
+                  src={avatar}
+                  alt={name}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarError(true)}
+                  className="w-24 h-24 rounded-2xl object-cover border-4 border-emerald-100 dark:border-emerald-900/60 shadow-sm mx-auto"
+                />
+              ) : (
+                <div className="w-24 h-24 rounded-2xl bg-emerald-100 dark:bg-emerald-950/70 text-[#006B35] dark:text-emerald-300 border-4 border-emerald-200 dark:border-emerald-800/70 shadow-sm mx-auto flex items-center justify-center text-3xl font-black">
+                  {(name || 'A').charAt(0).toUpperCase()}
+                </div>
+              )}
               <span
-                className={`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-white ${
+                className={`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-white dark:border-[#141f17] ${
                   isOnline ? 'bg-emerald-500' : 'bg-slate-400'
                 }`}
               />

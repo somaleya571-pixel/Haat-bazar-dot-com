@@ -246,7 +246,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ isOpen, onCl
                 }}
                 className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-emerald-50/90 dark:bg-emerald-950/40 text-[#007A3D] dark:text-emerald-400 font-bold border-l-4 border-[#007A3D] shadow-2xs'
+                    ? 'bg-emerald-50/90 dark:bg-emerald-950/40 text-[#007A3D] dark:text-emerald-400 font-bold border border-[#007A3D]/40 dark:border-emerald-700/60 shadow-2xs'
                     : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50/80 dark:hover:bg-gray-800/60 font-medium border border-transparent hover:border-gray-200 dark:hover:border-gray-700'
                 }`}
               >

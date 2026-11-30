@@ -472,7 +472,7 @@ export const HomePage: React.FC = () => {
                           ? 'সর্বোচ্চ ডিসকাউন্ট ও ফ্ল্যাশ সেল'
                           : 'Top Discounts & Flash Sale'}
                       </h2>
-                      <span className="bg-[#e11d48] text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+                      <span className="bg-[#e11d48] text-white text-[10px] font-black px-2 py-0.5 rounded-md">
                         LIVE
                       </span>
                     </div>

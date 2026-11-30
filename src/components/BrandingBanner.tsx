@@ -63,40 +63,42 @@ export const BrandingBanner: React.FC<BrandingBannerProps> = ({
 
   return (
     <section className="w-full bg-white dark:bg-[#141f17] rounded-2xl sm:rounded-3xl border border-emerald-500/25 dark:border-[#27392c] shadow-xs overflow-hidden mb-6 transition-all">
-      {/* Official Haatbazar.com Banner with side-mounted Back control when applicable */}
-      <div
-        className="relative w-full cursor-pointer overflow-hidden block bg-[#FEFDF7] dark:bg-[#0f1912] group"
-        onClick={() => navigateTo('categories')}
-        title={
-          language === 'bn'
-            ? 'হাট বাজার ডট কম - বিভিন্ন পণ্যের বিশ্বস্ত ঠিকানা (পণ্য দেখতে ক্লিক করুন)'
-            : 'Haat Bazar.com - Click to browse products'
-        }
-      >
+      {/* Official Haatbazar.com Banner with dedicated side-mounted Back control when applicable */}
+      <div className="flex items-stretch w-full bg-[#FEFDF7] dark:bg-[#0f1912]">
         {shouldShowBack && (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDefaultBack();
-            }}
-            className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/95 dark:bg-[#141f17]/95 backdrop-blur-xs hover:bg-emerald-50 dark:hover:bg-[#1a271e] text-[#006B35] dark:text-emerald-300 border border-emerald-200/90 dark:border-[#27392c] shadow-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+            onClick={handleDefaultBack}
+            className="shrink-0 flex flex-col items-center justify-center gap-1 px-2.5 sm:px-4 py-3 min-w-[58px] sm:min-w-[88px] bg-emerald-50/90 dark:bg-[#1a271e] hover:bg-emerald-100 dark:hover:bg-[#223227] text-[#006B35] dark:text-emerald-300 border-r border-emerald-200/80 dark:border-[#27392c] transition-colors cursor-pointer group/back"
             aria-label={resolvedBackLabel}
+            title={resolvedBackLabel}
           >
-            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-            <span>{resolvedBackLabel}</span>
+            <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-transform group-hover/back:-translate-x-0.5" />
+            <span className="text-[11px] sm:text-xs font-bold leading-tight text-center whitespace-nowrap">
+              {resolvedBackLabel}
+            </span>
           </button>
         )}
 
-        <img
-          src={bannerImgSrc}
-          alt="হাট বাজার ডট কম - Haat Bazar.com - বিভিন্ন পণ্যের বিশ্বস্ত ঠিকানা - আপনার বিশ্বাস, আমাদের অঙ্গীকার"
-          className="w-full h-auto block transition-transform duration-300 group-hover:scale-[1.005]"
-          loading="eager"
-          onError={(e) => {
-            (e.target as HTMLImageElement).src = fallbackImgSrc;
-          }}
-        />
+        <div
+          className="relative flex-1 min-w-0 cursor-pointer overflow-hidden block bg-[#FEFDF7] dark:bg-[#0f1912] group"
+          onClick={() => navigateTo('categories')}
+          title={
+            language === 'bn'
+              ? 'হাট বাজার ডট কম - বিভিন্ন পণ্যের বিশ্বস্ত ঠিকানা (পণ্য দেখতে ক্লিক করুন)'
+              : 'Haat Bazar.com - Click to browse products'
+          }
+        >
+          <img
+            src={bannerImgSrc}
+            alt="হাট বাজার ডট কম - Haat Bazar.com - বিভিন্ন পণ্যের বিশ্বস্ত ঠিকানা - আপনার বিশ্বাস, আমাদের অঙ্গীকার"
+            className="w-full h-auto block transition-transform duration-300 group-hover:scale-[1.005]"
+            loading="eager"
+            onError={(e) => {
+              (e.target as HTMLImageElement).src = fallbackImgSrc;
+            }}
+          />
+        </div>
       </div>
 
       {/* Trust Badges & Quick Action Ribbon */}

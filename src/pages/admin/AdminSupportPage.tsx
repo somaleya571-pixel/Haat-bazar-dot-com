@@ -24,6 +24,12 @@ export const AdminSupportPage: React.FC = () => {
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(tickets[0]?.id || null);
   const [replyMessage, setReplyMessage] = useState('');
 
+  const [pendingConfirm, setPendingConfirm] = useState<
+    | { type: 'reply'; replyId: string }
+    | { type: 'ticket'; ticketId: string }
+    | null
+  >(null);
+
   // Selected Ticket
   const selectedTicket = tickets.find((t) => t.id === selectedTicketId) || tickets[0];
 
@@ -51,18 +57,25 @@ export const AdminSupportPage: React.FC = () => {
 
   const handleDeleteReply = (replyId: string) => {
     if (!selectedTicket) return;
-    if (window.confirm('আপনি কি নিশ্চিত যে এই রিপ্লাইটি মুছে ফেলতে চান?')) {
-      deleteTicketReply(selectedTicket.id, replyId);
-    }
+    setPendingConfirm({ type: 'reply', replyId });
   };
 
   const handleDeleteEntireTicket = (ticketId: string) => {
-    if (window.confirm('আপনি কি সম্পূর্ণ টিকিটটি স্থায়ীভাবে মুছে ফেলতে চান?')) {
-      deleteTicket(ticketId);
-      if (selectedTicketId === ticketId) {
-        setSelectedTicketId(tickets.find((t) => t.id !== ticketId)?.id || null);
+    setPendingConfirm({ type: 'ticket', ticketId });
+  };
+
+  const executeConfirmedDelete = () => {
+    if (!pendingConfirm) return;
+    if (pendingConfirm.type === 'reply' && selectedTicket) {
+      deleteTicketReply(selectedTicket.id, pendingConfirm.replyId);
+    } else if (pendingConfirm.type === 'ticket') {
+      const targetId = pendingConfirm.ticketId;
+      deleteTicket(targetId);
+      if (selectedTicketId === targetId) {
+        setSelectedTicketId(tickets.find((t) => t.id !== targetId)?.id || null);
       }
     }
+    setPendingConfirm(null);
   };
 
   return (
@@ -169,25 +182,30 @@ export const AdminSupportPage: React.FC = () => {
                     {ticket.customerName} • {ticket.customerPhone}
                   </p>
 
-                  <div className="mt-3 flex items-center justify-between text-[11px] pt-2 border-t border-slate-100">
+                  <div className="mt-3 flex items-center justify-between text-[11px] pt-2 border-t border-slate-100 dark:border-[#27392c]">
                     <span
                       className={`font-semibold capitalize ${
                         ticket.status === 'Open'
-                          ? 'text-rose-600'
+                          ? 'text-rose-600 dark:text-rose-400'
                           : ticket.status === 'In Progress'
-                          ? 'text-blue-600'
-                          : 'text-emerald-600'
+                          ? 'text-blue-600 dark:text-blue-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
                       }`}
                     >
-                      ● {ticket.status}
+                      {ticket.status}
                     </span>
-                    <span className="text-slate-400 font-mono">
+                    <span className="text-slate-400 dark:text-slate-500 font-mono tabular-nums">
                       {ticket.replies?.length || 0} টি মেসেজ
                     </span>
                   </div>
                 </div>
               );
             })}
+            {filteredTickets.length === 0 && (
+              <div className="p-8 text-center bg-white dark:bg-[#141f17] rounded-2xl border border-slate-200 dark:border-[#27392c] text-xs text-slate-500 dark:text-slate-400">
+                কোনো সাপোর্ট টিকিট পাওয়া যায়নি।
+              </div>
+            )}
           </div>
         </div>
 
@@ -370,11 +388,56 @@ export const AdminSupportPage: React.FC = () => {
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-slate-400 gap-2">
               <Headphones className="w-10 h-10 opacity-40 text-[#006B35]" />
-              <p>তালিকা থেকে একটি সাপোর্ট টিকেট নির্বাচন করুন।</p>
+              <p className="text-sm">তালিকা থেকে একটি সাপোর্ট টিকেট নির্বাচন করুন।</p>
             </div>
           )}
         </div>
       </div>
+
+      {/* Delete Confirmation Modal (replaces window.confirm) */}
+      {pendingConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          onClick={() => setPendingConfirm(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#141f17] rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-[#27392c] space-y-4 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">
+                {pendingConfirm.type === 'reply'
+                  ? 'রিপ্লাইটি মুছে ফেলবেন?'
+                  : 'সম্পূর্ণ টিকিট মুছে ফেলবেন?'}
+              </h3>
+            </div>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              {pendingConfirm.type === 'reply'
+                ? 'আপনি কি নিশ্চিত যে এই রিপ্লাইটি স্থায়ীভাবে মুছে ফেলতে চান?'
+                : 'আপনি কি সম্পূর্ণ সাপোর্ট টিকিট ও এর সকল কথোপকথন স্থায়ীভাবে মুছে ফেলতে চান?'}
+            </p>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingConfirm(null)}
+                className="w-1/2 py-2.5 border border-slate-300 dark:border-[#27392c] text-slate-700 dark:text-slate-200 font-bold rounded-xl cursor-pointer"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                onClick={executeConfirmedDelete}
+                className="w-1/2 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl cursor-pointer"
+              >
+                হ্যাঁ, মুছে ফেলুন
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
