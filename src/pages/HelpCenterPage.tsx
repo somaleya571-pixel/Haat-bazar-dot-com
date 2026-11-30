@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
-import { toBengaliDigits } from '../utils/pricing';
+import { formatCurrency, formatLocalizedNumber, toBengaliDigits } from '../utils/pricing';
 
 type HelpTopic = 'all' | 'order' | 'payment' | 'delivery' | 'return' | 'privacy';
 
@@ -25,7 +25,27 @@ interface HelpFaqItem {
   aEn: string;
 }
 
-const HELP_FAQS: HelpFaqItem[] = [
+const buildHelpFaqs = ({
+  insideChargeBn,
+  insideChargeEn,
+  outsideChargeBn,
+  outsideChargeEn,
+  freeDeliveryEnabled,
+  freeThresholdBn,
+  freeThresholdEn,
+  cancelHoursBn,
+  cancelHoursEn,
+}: {
+  insideChargeBn: string;
+  insideChargeEn: string;
+  outsideChargeBn: string;
+  outsideChargeEn: string;
+  freeDeliveryEnabled: boolean;
+  freeThresholdBn: string;
+  freeThresholdEn: string;
+  cancelHoursBn: string;
+  cancelHoursEn: string;
+}): HelpFaqItem[] => [
   {
     topic: 'order',
     qBn: 'হাট বাজার থেকে কিভাবে অর্ডার করবেন?',
@@ -36,9 +56,9 @@ const HELP_FAQS: HelpFaqItem[] = [
   {
     topic: 'order',
     qBn: 'অর্ডার প্লেস করার পর কি বাতিল বা সংশোধন করা যাবে?',
-    aBn: 'হ্যাঁ, আপনার অর্ডারটি "Shipped" পর্যায়ে যাওয়ার আগ পর্যন্ত কোনো চার্জ ছাড়াই অর্ডার বাতিল বা ঠিকানা সংশোধন করতে পারবেন। এর জন্য "My Orders" পেজ অথবা কাস্টমার সার্ভিসে যোগাযোগ করুন।',
+    aBn: `হ্যাঁ, অর্ডার করার পর ${cancelHoursBn} ঘণ্টার মধ্যে এবং অর্ডারটি "Shipped" পর্যায়ে যাওয়ার আগ পর্যন্ত কোনো চার্জ ছাড়াই অর্ডার বাতিল বা ডিলিট করতে পারবেন। এর জন্য "My Orders" পেজ অথবা কাস্টমার সার্ভিসে যোগাযোগ করুন।`,
     qEn: 'Can I modify or cancel an order after placing it?',
-    aEn: 'Yes. As long as your order has not entered the "Shipped" stage, you can cancel or modify it free of charge via My Orders or Customer Care.',
+    aEn: `Yes. Within ${cancelHoursEn} hours of placing your order and before it reaches the "Shipped" stage, you can cancel or delete it free of charge via My Orders or Customer Care.`,
   },
   {
     topic: 'payment',
@@ -57,9 +77,13 @@ const HELP_FAQS: HelpFaqItem[] = [
   {
     topic: 'delivery',
     qBn: 'ডেলিভারি চার্জ কত এবং কত সময় লাগে?',
-    aBn: 'ঢাকা সিটির ভেতর ডেলিভারি চার্জ ৬০ টাকা (১–২ কার্যদিবস) এবং ঢাকার বাইরে সারাদেশে ১২০ টাকা (২–৩ কার্যদিবস)। ১,০০০ টাকার বেশি অর্ডারে ফ্রি ডেলিভারি সুবিধা পাওয়া যায়।',
+    aBn: freeDeliveryEnabled
+      ? `ঢাকা সিটির ভেতর প্রারম্ভিক ডেলিভারি চার্জ ${insideChargeBn} (১–২ কার্যদিবস) এবং ঢাকার বাইরে সারাদেশে ${outsideChargeBn} (২–৩ কার্যদিবস)। ${freeThresholdBn} টাকার বেশি অর্ডারে এবং নির্দিষ্ট ফ্রি ডেলিভারি পণ্যে ফ্রি ডেলিভারি সুবিধা প্রযোজ্য।`
+      : `ঢাকা সিটির ভেতর প্রারম্ভিক ডেলিভারি চার্জ ${insideChargeBn} (১–২ কার্যদিবস) এবং ঢাকার বাইরে সারাদেশে ${outsideChargeBn} (২–৩ কার্যদিবস)। তবে ফ্রি ডেলিভারি ট্যাগযুক্ত নির্দিষ্ট পণ্যে শূন্য ডেলিভারি চার্জ প্রযোজ্য।`,
     qEn: 'What are the delivery charges and timelines?',
-    aEn: 'Delivery inside Dhaka is ৳60 (1–2 business days) and outside Dhaka is ৳120 (2–3 business days). Orders over ৳1,000 qualify for free delivery.',
+    aEn: freeDeliveryEnabled
+      ? `Standard delivery inside Dhaka starts from ${insideChargeEn} (1–2 business days) and outside Dhaka from ${outsideChargeEn} (2–3 business days). Orders over ${freeThresholdEn} or eligible free-delivery items qualify for free shipping.`
+      : `Standard delivery inside Dhaka starts from ${insideChargeEn} (1–2 business days) and outside Dhaka from ${outsideChargeEn} (2–3 business days). Eligible free-delivery items ship at zero delivery fee.`,
   },
   {
     topic: 'delivery',
@@ -85,12 +109,35 @@ const HELP_FAQS: HelpFaqItem[] = [
 ];
 
 export const HelpCenterPage: React.FC = () => {
-  const { navigateTo, language, officialContact } = useShop();
+  const { navigateTo, language, officialContact, websiteSettings, couriers } = useShop();
   const isBn = language === 'bn';
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTopic, setSelectedTopic] = useState<HelpTopic>('all');
   const [openIndex, setOpenIndex] = useState<number | null>(0);
+
+  const primaryCourier = couriers.find((c) => c.isActive) || couriers[0];
+  const insideRate = primaryCourier?.insideDhakaRate ?? 60;
+  const outsideRate = primaryCourier?.outsideDhakaRate ?? 120;
+  const freeDeliveryEnabled = websiteSettings.freeDeliveryEnabled !== false;
+  const freeThreshold = websiteSettings.freeDeliveryThreshold ?? 1000;
+  const cancelHours = websiteSettings.orderCancellationHours ?? 12;
+
+  const faqs = useMemo(
+    () =>
+      buildHelpFaqs({
+        insideChargeBn: formatCurrency(insideRate, 'bn'),
+        insideChargeEn: formatCurrency(insideRate, 'en'),
+        outsideChargeBn: formatCurrency(outsideRate, 'bn'),
+        outsideChargeEn: formatCurrency(outsideRate, 'en'),
+        freeDeliveryEnabled,
+        freeThresholdBn: formatLocalizedNumber(freeThreshold, 'bn'),
+        freeThresholdEn: formatCurrency(freeThreshold, 'en'),
+        cancelHoursBn: formatLocalizedNumber(cancelHours, 'bn'),
+        cancelHoursEn: String(cancelHours),
+      }),
+    [insideRate, outsideRate, freeDeliveryEnabled, freeThreshold, cancelHours]
+  );
 
   const quickTopics: Array<{
     id: Exclude<HelpTopic, 'all'>;
@@ -116,7 +163,9 @@ export const HelpCenterPage: React.FC = () => {
     {
       id: 'delivery',
       title: isBn ? 'ডেলিভারি চার্জ ও সময়' : 'Delivery & Rates',
-      subtitle: isBn ? 'ঢাকা ৳৬০, বাইরে ৳১২০' : 'Dhaka ৳60, Outside ৳120',
+      subtitle: isBn
+        ? `ঢাকা ${formatCurrency(insideRate, 'bn')}, বাইরে ${formatCurrency(outsideRate, 'bn')}`
+        : `Dhaka ${formatCurrency(insideRate, 'en')}, Outside ${formatCurrency(outsideRate, 'en')}`,
       icon: <Truck className="w-4 h-4" />,
       iconClasses: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400',
     },
@@ -138,7 +187,7 @@ export const HelpCenterPage: React.FC = () => {
 
   const filteredFaqs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return HELP_FAQS.filter((item) => {
+    return faqs.filter((item) => {
       if (selectedTopic !== 'all' && item.topic !== selectedTopic) {
         return false;
       }
@@ -150,7 +199,7 @@ export const HelpCenterPage: React.FC = () => {
         item.aEn.toLowerCase().includes(q)
       );
     });
-  }, [searchQuery, selectedTopic]);
+  }, [faqs, searchQuery, selectedTopic]);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-24 viewport-padding-safe">

@@ -195,11 +195,12 @@ export function buildHomepageShowcase(
 }
 
 const CATEGORY_ALIAS_GROUPS: Record<string, string[]> = {
-  'Fresh Vegetables & Fruits': ['vegetables', 'fruits', 'vegetable', 'fruit', 'সবজি', 'ফল'],
+  'Fresh Vegetables & Fruits': ['vegetables', 'fruits', 'vegetable', 'fruit', 'সবজি', 'ফল', 'টাটকা'],
   'Rice, Dal & Grains': ['rice', 'rice and pulses', 'dal', 'grains', 'চাল', 'ডাল', 'খাদ্যশস্য'],
-  'Cooking Oil & Ghee': ['oil', 'ghee', 'mustard oil', 'তেল', 'ঘি'],
-  'Spices & Masala': ['spices', 'spice', 'masala', 'মসলা'],
-  'Dairy & Farm Eggs': ['dairy products', 'dairy', 'milk', 'egg', 'eggs', 'দুধ', 'ডিম'],
+  'Cooking Oil & Ghee': ['oil', 'ghee', 'mustard oil', 'cooking oil', 'তেল', 'ঘি'],
+  'Spices & Masala': ['spices', 'spice', 'masala', 'tea', 'coffee', 'মসলা', 'চা'],
+  'Dairy & Farm Eggs': ['dairy products', 'dairy', 'milk', 'egg', 'eggs', 'দুধ', 'ডিম', 'দুগ্ধজাত'],
+  'Honey & Jaggery': ['honey', 'jaggery', 'patali', 'gur', 'মধু', 'গুড়', 'পাটালি'],
   'Fresh Fish & Meat': ['fish', 'meat', 'মাছ', 'মাংস'],
   'Tea, Coffee & Beverages': ['tea', 'coffee', 'beverage', 'beverages', 'চা', 'কফি', 'পানীয়'],
   'Snacks & Bakery': ['food products', 'snacks', 'bakery', 'jaggery', 'পাটালি', 'গুড়', 'স্ন্যাকস'],

@@ -11,6 +11,8 @@ import {
   User,
   AlertCircle,
   Home,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { SearchableDropdown } from '../components/SearchableDropdown';
@@ -41,6 +43,8 @@ export const CheckoutPage: React.FC = () => {
     language,
     showToast,
     couriers,
+    selectedCourierId,
+    setSelectedCourierId,
     paymentSettings,
     officialContact,
     websiteSettings,
@@ -82,19 +86,60 @@ export const CheckoutPage: React.FC = () => {
     if (customer.manualAddress) setManualAddress(customer.manualAddress);
   }, [customer]);
 
-  // Active Couriers
+  // Active Couriers synced with ShopContext
   const activeCouriers = couriers.filter((c) => c.isActive);
-  const [selectedCourierId, setSelectedCourierId] = useState<string>(
-    activeCouriers[0]?.id || 'cr-1'
-  );
-  const selectedCourier = couriers.find((c) => c.id === selectedCourierId) || couriers[0];
+  useEffect(() => {
+    if (activeCouriers.length > 0 && !activeCouriers.some((c) => c.id === selectedCourierId)) {
+      setSelectedCourierId(activeCouriers[0].id);
+    }
+  }, [activeCouriers, selectedCourierId, setSelectedCourierId]);
 
-  // Payment Method
+  const selectedCourier =
+    activeCouriers.find((c) => c.id === selectedCourierId) ||
+    activeCouriers[0] ||
+    couriers[0];
+
+  // Payment Method (select first enabled gateway safely)
+  const getFirstEnabledPaymentMethod = (): 'Cash on Delivery' | 'bKash' | 'Nagad' => {
+    if (paymentSettings.codEnabled) return 'Cash on Delivery';
+    if (paymentSettings.bKashEnabled) return 'bKash';
+    if (paymentSettings.nagadEnabled) return 'Nagad';
+    return 'Cash on Delivery';
+  };
+  const hasEnabledPaymentMethod = Boolean(
+    paymentSettings.codEnabled || paymentSettings.bKashEnabled || paymentSettings.nagadEnabled
+  );
+
   const [paymentMethod, setPaymentMethod] = useState<'Cash on Delivery' | 'bKash' | 'Nagad'>(
-    paymentSettings.codEnabled ? 'Cash on Delivery' : 'bKash'
+    getFirstEnabledPaymentMethod
   );
   const [bKashNumber, setBKashNumber] = useState(customer.phone || '');
   const [trxId, setTrxId] = useState('');
+  const [copiedAccount, setCopiedAccount] = useState(false);
+
+  useEffect(() => {
+    const isCurrentValid =
+      (paymentMethod === 'Cash on Delivery' && paymentSettings.codEnabled) ||
+      (paymentMethod === 'bKash' && paymentSettings.bKashEnabled) ||
+      (paymentMethod === 'Nagad' && paymentSettings.nagadEnabled);
+    if (!isCurrentValid && hasEnabledPaymentMethod) {
+      setPaymentMethod(getFirstEnabledPaymentMethod());
+    }
+  }, [
+    paymentMethod,
+    paymentSettings.codEnabled,
+    paymentSettings.bKashEnabled,
+    paymentSettings.nagadEnabled,
+    hasEnabledPaymentMethod,
+  ]);
+
+  const handleCopyGatewayNumber = (num: string) => {
+    if (!num) return;
+    navigator.clipboard.writeText(num);
+    setCopiedAccount(true);
+    showToast(language === 'bn' ? 'পেমেন্ট নম্বর কপি হয়েছে' : 'Account number copied');
+    setTimeout(() => setCopiedAccount(false), 2000);
+  };
 
   // Coupon Input
   const [couponInput, setCouponInput] = useState('');
@@ -188,7 +233,7 @@ export const CheckoutPage: React.FC = () => {
 
     const phoneCheck = validateBangladeshPhoneNumber(phone);
     if (!phoneCheck.isValid) {
-      newErrors.phone = phoneCheck.errorBn || 'সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01712345678)';
+      newErrors.phone = phoneCheck.errorBn || 'সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 016XXXXXXXX)';
     }
 
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -219,6 +264,11 @@ export const CheckoutPage: React.FC = () => {
       if (!trxId.trim() || trxId.trim().length < 6) {
         newErrors.trxId = 'সঠিক ট্রানজেকশন আইডি (TrxID) প্রদান করুন';
       }
+    }
+
+    if (!hasEnabledPaymentMethod) {
+      showToast(language === 'bn' ? 'বর্তমানে কোনো পেমেন্ট মাধ্যম সক্রিয় নেই' : 'No payment methods are active');
+      return;
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -300,8 +350,8 @@ export const CheckoutPage: React.FC = () => {
       paymentStatus,
       bKashNumber: paymentMethod !== 'Cash on Delivery' ? bKashNumber : undefined,
       trxId: paymentMethod !== 'Cash on Delivery' ? trxId : undefined,
-      assignedCourierId: selectedCourier.id,
-      assignedCourierName: selectedCourier.name,
+      assignedCourierId: selectedCourier?.id,
+      assignedCourierName: selectedCourier?.name,
     });
 
     showToast(
@@ -319,21 +369,21 @@ export const CheckoutPage: React.FC = () => {
   return (
     <div className="space-y-6 pb-32 sm:pb-16 viewport-padding-safe">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-[#27392c] pb-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => navigateTo('cart')}
-            className="p-2 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700 cursor-pointer"
+            className="p-2 rounded-full border border-gray-200 dark:border-[#27392c] hover:bg-gray-100 dark:hover:bg-[#1a271e] text-gray-700 dark:text-slate-200 cursor-pointer"
             title={language === 'bn' ? 'কার্টে ফিরুন' : 'Back to Cart'}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-gray-900">
+            <h1 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-slate-100">
               {language === 'bn' ? 'চেকআউট ও অর্ডার সম্পন্নকরণ' : 'Checkout & Confirm Order'}
             </h1>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-500 dark:text-slate-400">
               {language === 'bn'
                 ? 'সরাসরি তথ্য পূরণ করুন - কোনো পূর্ব রেজিস্ট্রেশন আবশ্যক নয়'
                 : 'Direct Guest Checkout - No mandatory prior account needed'}
@@ -345,15 +395,15 @@ export const CheckoutPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigateTo('delivery-address')}
-            className="text-xs font-bold text-[#006B35] bg-emerald-50 px-3 py-1.5 rounded-full border border-[#006B35]/20 hover:bg-emerald-100 transition-colors flex items-center gap-1 cursor-pointer"
+            className="text-xs font-bold text-[#006B35] dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 rounded-full border border-[#006B35]/20 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors flex items-center gap-1 cursor-pointer"
           >
             <MapPin className="w-3.5 h-3.5" />
-            <span>ঠিকানা পেজ</span>
+            <span>{language === 'bn' ? 'ঠিকানা পেজ' : 'Address Book'}</span>
           </button>
           <button
             type="button"
             onClick={() => navigateTo('home')}
-            className="text-xs font-bold text-gray-700 bg-white px-3 py-1.5 rounded-full border border-gray-200 hover:bg-emerald-50 hover:border-[#006B35] hover:text-[#006B35] transition-colors flex items-center gap-1 cursor-pointer"
+            className="text-xs font-bold text-gray-700 dark:text-slate-200 bg-white dark:bg-[#141f17] px-3 py-1.5 rounded-full border border-gray-200 dark:border-[#27392c] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:border-[#006B35] hover:text-[#006B35] transition-colors flex items-center gap-1 cursor-pointer"
           >
             <Home className="w-3.5 h-3.5" />
             <span>{language === 'bn' ? 'হোম পেজ' : 'Home'}</span>
@@ -362,8 +412,8 @@ export const CheckoutPage: React.FC = () => {
       </div>
 
       {isAccountRestricted && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-300 flex items-start gap-3 text-rose-800 text-xs">
-          <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800/60 flex items-start gap-3 text-rose-800 dark:text-rose-300 text-xs">
+          <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
           <div>
             <p className="font-bold text-sm">
               {customer.status === 'Cancelled'
@@ -387,8 +437,8 @@ export const CheckoutPage: React.FC = () => {
         {/* Left Column: Customer Details & Cascading Address */}
         <div className="lg:col-span-2 space-y-5">
           {/* Section 1: Customer Contact Info */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200 shadow-xs space-y-4">
-            <h2 className="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2.5 flex items-center gap-2">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-5 sm:p-6 border border-gray-200 dark:border-[#27392c] shadow-xs space-y-4">
+            <h2 className="font-bold text-sm text-gray-900 dark:text-slate-100 border-b border-gray-100 dark:border-[#27392c] pb-2.5 flex items-center gap-2">
               <span className="w-5 h-5 rounded-full bg-[#006B35] text-white text-xs flex items-center justify-center font-mono">
                 {formatLocalizedNumber(1, language)}
               </span>
@@ -397,7 +447,7 @@ export const CheckoutPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div className="space-y-1">
-                <label className="block font-bold text-gray-700">
+                <label className="block font-bold text-gray-700 dark:text-slate-300">
                   {language === 'bn' ? 'গ্রাহকের পূর্ণ নাম' : 'Full Name'}{' '}
                   <span className="text-rose-500">*</span>
                 </label>
@@ -406,15 +456,15 @@ export const CheckoutPage: React.FC = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="যেমন: মোঃ সাহাবুল ইসলাম"
-                  className={`w-full px-3 py-2 rounded-xl border ${
-                    errors.name ? 'border-rose-400 ring-2 ring-rose-100' : 'border-gray-300 focus:border-[#006B35]'
+                  className={`w-full px-3 py-2 rounded-xl border bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 ${
+                    errors.name ? 'border-rose-400 ring-2 ring-rose-100 dark:ring-rose-950/60' : 'border-gray-300 dark:border-[#27392c] focus:border-[#006B35]'
                   }`}
                 />
                 {errors.name && <p className="text-[11px] text-rose-500">{errors.name}</p>}
               </div>
 
               <div className="space-y-1">
-                <label className="block font-bold text-gray-700">
+                <label className="block font-bold text-gray-700 dark:text-slate-300">
                   {language === 'bn' ? 'সচল মোবাইল নম্বর' : 'Phone Number'}{' '}
                   <span className="text-rose-500">*</span>
                 </label>
@@ -422,16 +472,16 @@ export const CheckoutPage: React.FC = () => {
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="017XXXXXXXX"
-                  className={`w-full px-3 py-2 rounded-xl border ${
-                    errors.phone ? 'border-rose-400 ring-2 ring-rose-100' : 'border-gray-300 focus:border-[#006B35]'
+                  placeholder="016XXXXXXXX"
+                  className={`w-full px-3 py-2 rounded-xl border bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 ${
+                    errors.phone ? 'border-rose-400 ring-2 ring-rose-100 dark:ring-rose-950/60' : 'border-gray-300 dark:border-[#27392c] focus:border-[#006B35]'
                   }`}
                 />
                 {errors.phone && <p className="text-[11px] text-rose-500">{errors.phone}</p>}
               </div>
 
               <div className="space-y-1">
-                <label className="block font-bold text-gray-700">
+                <label className="block font-bold text-gray-700 dark:text-slate-300">
                   {language === 'bn' ? 'জিমেইল / ইমেইল ঠিকানা' : 'Gmail Address'}{' '}
                   <span className="text-rose-500">*</span>
                 </label>
@@ -440,8 +490,8 @@ export const CheckoutPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="example@gmail.com"
-                  className={`w-full px-3 py-2 rounded-xl border ${
-                    errors.email ? 'border-rose-400 ring-2 ring-rose-100' : 'border-gray-300 focus:border-[#006B35]'
+                  className={`w-full px-3 py-2 rounded-xl border bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 ${
+                    errors.email ? 'border-rose-400 ring-2 ring-rose-100 dark:ring-rose-950/60' : 'border-gray-300 dark:border-[#27392c] focus:border-[#006B35]'
                   }`}
                 />
                 {errors.email && <p className="text-[11px] text-rose-500">{errors.email}</p>}
@@ -450,15 +500,15 @@ export const CheckoutPage: React.FC = () => {
           </div>
 
           {/* Section 2: Exact Cascading Delivery Address */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
-              <h2 className="font-bold text-sm text-gray-900 flex items-center gap-2">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-5 sm:p-6 border border-gray-200 dark:border-[#27392c] shadow-xs space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-[#27392c] pb-2.5">
+              <h2 className="font-bold text-sm text-gray-900 dark:text-slate-100 flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-[#006B35] text-white text-xs flex items-center justify-center font-mono">
                   {formatLocalizedNumber(2, language)}
                 </span>
                 <span>{language === 'bn' ? 'ডেলিভারি ঠিকানা (বাংলাদেশ ৬৪ জেলা)' : 'Delivery Address'}</span>
               </h2>
-              <span className="text-[11px] text-gray-400">প্রতিটি ফিল্ড বাধ্যতামূলক</span>
+              <span className="text-[11px] text-gray-400 dark:text-slate-500">প্রতিটি ফিল্ড বাধ্যতামূলক</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -501,7 +551,7 @@ export const CheckoutPage: React.FC = () => {
             {/* Village & Detailed Address */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div className="space-y-1 sm:col-span-1">
-                <label className="block font-bold text-gray-700">
+                <label className="block font-bold text-gray-700 dark:text-slate-300">
                   {language === 'bn' ? 'গ্রাম / মহল্লা (Village)' : 'Village Name'}{' '}
                   <span className="text-rose-500">*</span>
                 </label>
@@ -510,15 +560,15 @@ export const CheckoutPage: React.FC = () => {
                   value={village}
                   onChange={(e) => setVillage(e.target.value)}
                   placeholder="গ্রাম বা এলাকার নাম..."
-                  className={`w-full px-3 py-2 rounded-xl border ${
-                    errors.village ? 'border-rose-400 ring-2 ring-rose-100' : 'border-gray-300 focus:border-[#006B35]'
+                  className={`w-full px-3 py-2 rounded-xl border bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 ${
+                    errors.village ? 'border-rose-400 ring-2 ring-rose-100 dark:ring-rose-950/60' : 'border-gray-300 dark:border-[#27392c] focus:border-[#006B35]'
                   }`}
                 />
                 {errors.village && <p className="text-[11px] text-rose-500">{errors.village}</p>}
               </div>
 
               <div className="space-y-1 sm:col-span-2">
-                <label className="block font-bold text-gray-700">
+                <label className="block font-bold text-gray-700 dark:text-slate-300">
                   {language === 'bn' ? 'পূর্ণাঙ্গ বিস্তারিত ঠিকানা' : 'Detailed Address'}{' '}
                   <span className="text-rose-500">*</span>
                 </label>
@@ -527,8 +577,8 @@ export const CheckoutPage: React.FC = () => {
                   value={addressDetails}
                   onChange={(e) => setAddressDetails(e.target.value)}
                   placeholder="বাড়ি নং, ফ্ল্যাট নং, রোডের নাম বা ল্যান্ডমার্ক..."
-                  className={`w-full px-3 py-2 rounded-xl border ${
-                    errors.addressDetails ? 'border-rose-400 ring-2 ring-rose-100' : 'border-gray-300 focus:border-[#006B35]'
+                  className={`w-full px-3 py-2 rounded-xl border bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 ${
+                    errors.addressDetails ? 'border-rose-400 ring-2 ring-rose-100 dark:ring-rose-950/60' : 'border-gray-300 dark:border-[#27392c] focus:border-[#006B35]'
                   }`}
                 />
                 {errors.addressDetails && (
@@ -539,15 +589,15 @@ export const CheckoutPage: React.FC = () => {
           </div>
 
           {/* Section 3: Courier Service Selection */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
-              <h2 className="font-bold text-sm text-gray-900 flex items-center gap-2">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-5 sm:p-6 border border-gray-200 dark:border-[#27392c] shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 dark:border-[#27392c] pb-2.5">
+              <h2 className="font-bold text-sm text-gray-900 dark:text-slate-100 flex items-center gap-2">
                 <span className="w-5 h-5 rounded-full bg-[#006B35] text-white text-xs flex items-center justify-center font-mono">
                   {formatLocalizedNumber(3, language)}
                 </span>
                 <span>{language === 'bn' ? 'কুরিয়ার ডেলিভারি সার্ভিস নির্বাচন' : 'Select Courier Service'}</span>
               </h2>
-              <span className="text-[11px] text-[#006B35] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 font-semibold">
+              <span className="text-[11px] text-[#006B35] dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800/60 font-semibold">
                 {language === 'bn' ? courierCalculation.zoneLabelBn : courierCalculation.zoneLabelEn}
               </span>
             </div>
@@ -573,18 +623,20 @@ export const CheckoutPage: React.FC = () => {
                     onClick={() => res.isAvailable && setSelectedCourierId(cr.id)}
                     className={`p-3 rounded-2xl border-2 transition-all ${
                       !res.isAvailable
-                        ? 'border-slate-200 bg-slate-50 opacity-50 cursor-not-allowed'
+                        ? 'border-slate-200 dark:border-[#27392c] bg-slate-50 dark:bg-[#1a271e] opacity-50 cursor-not-allowed'
                         : isSelected
-                          ? 'border-[#006B35] bg-[#E8F7EC]/50 shadow-xs cursor-pointer'
-                          : 'border-slate-200 hover:border-slate-300 bg-white cursor-pointer'
+                          ? 'border-[#006B35] bg-[#E8F7EC]/50 dark:bg-emerald-950/50 shadow-xs cursor-pointer'
+                          : 'border-slate-200 dark:border-[#27392c] hover:border-slate-300 dark:hover:border-emerald-700 bg-white dark:bg-[#141f17] cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <h4 className="font-bold text-xs text-[#17231B]">{cr.name}</h4>
-                      <Truck className={`w-4 h-4 ${isSelected ? 'text-[#006B35]' : 'text-slate-400'}`} />
+                      <h4 className="font-bold text-xs text-[#17231B] dark:text-slate-100">{cr.name}</h4>
+                      <Truck className={`w-4 h-4 ${isSelected ? 'text-[#006B35] dark:text-emerald-400' : 'text-slate-400'}`} />
                     </div>
-                    <p className="text-[10px] text-slate-500 mt-0.5">{res.estimatedDays}</p>
-                    <div className="mt-2 text-xs font-bold text-[#006B35] tabular-nums">
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {language === 'bn' ? toBengaliDigits(res.estimatedDays) : res.estimatedDays}
+                    </p>
+                    <div className="mt-2 text-xs font-bold text-[#006B35] dark:text-emerald-400 tabular-nums">
                       {!res.isAvailable
                         ? 'সার্ভিস প্রযোজ্য নয়'
                         : res.isFree
@@ -600,8 +652,8 @@ export const CheckoutPage: React.FC = () => {
           </div>
 
           {/* Section 4: Payment Method Selection */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-gray-200 shadow-xs space-y-4">
-            <h2 className="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2.5 flex items-center gap-2">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-5 sm:p-6 border border-gray-200 dark:border-[#27392c] shadow-xs space-y-4">
+            <h2 className="font-bold text-sm text-gray-900 dark:text-slate-100 border-b border-gray-100 dark:border-[#27392c] pb-2.5 flex items-center gap-2">
               <span className="w-5 h-5 rounded-full bg-[#006B35] text-white text-xs flex items-center justify-center font-mono">
                 {formatLocalizedNumber(4, language)}
               </span>
@@ -614,8 +666,8 @@ export const CheckoutPage: React.FC = () => {
                 <label
                   className={`p-3.5 rounded-2xl border-2 flex items-center gap-3 cursor-pointer transition-all ${
                     paymentMethod === 'Cash on Delivery'
-                      ? 'border-[#006B35] bg-[#E8F7EC]/50 shadow-xs'
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-[#006B35] bg-[#E8F7EC]/50 dark:bg-emerald-950/50 shadow-xs'
+                      : 'border-gray-200 dark:border-[#27392c] hover:border-gray-300 dark:hover:border-emerald-700'
                   }`}
                 >
                   <input
@@ -626,8 +678,8 @@ export const CheckoutPage: React.FC = () => {
                     className="w-4 h-4 text-[#006B35] accent-[#006B35]"
                   />
                   <div>
-                    <h4 className="font-bold text-xs text-gray-900">ক্যাশ অন ডেলিভারি</h4>
-                    <p className="text-[10px] text-gray-500">পণ্য হাতে পেয়ে টাকা দিন</p>
+                    <h4 className="font-bold text-xs text-gray-900 dark:text-slate-100">ক্যাশ অন ডেলিভারি</h4>
+                    <p className="text-[10px] text-gray-500 dark:text-slate-400">পণ্য হাতে পেয়ে টাকা দিন</p>
                   </div>
                 </label>
               )}
@@ -637,8 +689,8 @@ export const CheckoutPage: React.FC = () => {
                 <label
                   className={`p-3.5 rounded-2xl border-2 flex items-center gap-3 cursor-pointer transition-all ${
                     paymentMethod === 'bKash'
-                      ? 'border-[#e2136e] bg-pink-50/40 shadow-xs'
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-[#e2136e] bg-pink-50/40 dark:bg-pink-950/30 shadow-xs'
+                      : 'border-gray-200 dark:border-[#27392c] hover:border-gray-300 dark:hover:border-pink-800/60'
                   }`}
                 >
                   <input
@@ -650,7 +702,7 @@ export const CheckoutPage: React.FC = () => {
                   />
                   <div>
                     <h4 className="font-bold text-xs text-[#e2136e]">বিকাশ (bKash)</h4>
-                    <p className="text-[10px] text-gray-500">{paymentSettings.bKashType}</p>
+                    <p className="text-[10px] text-gray-500 dark:text-slate-400">{paymentSettings.bKashType}</p>
                   </div>
                 </label>
               )}
@@ -660,8 +712,8 @@ export const CheckoutPage: React.FC = () => {
                 <label
                   className={`p-3.5 rounded-2xl border-2 flex items-center gap-3 cursor-pointer transition-all ${
                     paymentMethod === 'Nagad'
-                      ? 'border-[#f7931e] bg-orange-50/40 shadow-xs'
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-[#f7931e] bg-orange-50/40 dark:bg-orange-950/30 shadow-xs'
+                      : 'border-gray-200 dark:border-[#27392c] hover:border-gray-300 dark:hover:border-orange-800/60'
                   }`}
                 >
                   <input
@@ -673,39 +725,61 @@ export const CheckoutPage: React.FC = () => {
                   />
                   <div>
                     <h4 className="font-bold text-xs text-[#f7931e]">নগদ (Nagad)</h4>
-                    <p className="text-[10px] text-gray-500">{paymentSettings.nagadType}</p>
+                    <p className="text-[10px] text-gray-500 dark:text-slate-400">{paymentSettings.nagadType}</p>
                   </div>
                 </label>
               )}
             </div>
 
+            {!hasEnabledPaymentMethod && (
+              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-semibold">
+                {language === 'bn'
+                  ? 'এই মুহূর্তে কোনো পেমেন্ট মাধ্যম সক্রিয় নেই। অনুগ্রহ করে কাস্টমার সাপোর্টে যোগাযোগ করুন।'
+                  : 'No payment methods are currently enabled. Please contact support.'}
+              </div>
+            )}
+
             {/* bKash / Nagad Transaction ID Input Box */}
-            {(paymentMethod === 'bKash' || paymentMethod === 'Nagad') && (
-              <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200 space-y-3 text-xs animate-in fade-in duration-200">
-                <div className="p-3 bg-white rounded-xl border border-gray-200 space-y-1">
-                  <span className="font-bold text-gray-800">
-                    {paymentMethod} একাউন্ট নম্বর:{' '}
-                    <strong className="text-[#006B35] font-mono text-sm">
-                      {paymentMethod === 'bKash' ? paymentSettings.bKashNumber : paymentSettings.nagadNumber}
-                    </strong>
-                  </span>
-                  <p className="text-[11px] text-gray-500">
+            {hasEnabledPaymentMethod && (paymentMethod === 'bKash' || paymentMethod === 'Nagad') && (
+              <div className="bg-gray-50 dark:bg-[#1a271e] rounded-2xl p-4 border border-gray-200 dark:border-[#27392c] space-y-3 text-xs animate-in fade-in duration-200">
+                <div className="p-3 bg-white dark:bg-[#141f17] rounded-xl border border-gray-200 dark:border-[#27392c] space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-gray-800 dark:text-slate-100">
+                      {paymentMethod} একাউন্ট নম্বর ({paymentMethod === 'bKash' ? paymentSettings.bKashType : paymentSettings.nagadType}):{' '}
+                      <strong className="text-[#006B35] dark:text-emerald-400 font-mono text-sm">
+                        {paymentMethod === 'bKash' ? paymentSettings.bKashNumber : paymentSettings.nagadNumber}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyGatewayNumber(
+                          paymentMethod === 'bKash' ? paymentSettings.bKashNumber : paymentSettings.nagadNumber
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-[#006B35] dark:text-emerald-300 font-bold text-[11px] cursor-pointer"
+                    >
+                      {copiedAccount ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedAccount ? 'কপি হয়েছে' : 'নম্বর কপি করুন'}</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400">
                     {paymentMethod === 'bKash' ? paymentSettings.bKashInstructions : paymentSettings.nagadInstructions}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="block font-bold text-gray-700">
+                    <label className="block font-bold text-gray-700 dark:text-slate-300">
                       আপনার {paymentMethod} নম্বর <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="tel"
                       value={bKashNumber}
                       onChange={(e) => setBKashNumber(e.target.value)}
-                      placeholder="017XXXXXXXX"
-                      className={`w-full px-3 py-2 rounded-xl border bg-white ${
-                        errors.bKashNumber ? 'border-rose-400' : 'border-gray-300'
+                      placeholder="016XXXXXXXX"
+                      className={`w-full px-3 py-2 rounded-xl border bg-white dark:bg-[#141f17] text-slate-900 dark:text-slate-100 ${
+                        errors.bKashNumber ? 'border-rose-400' : 'border-gray-300 dark:border-[#27392c]'
                       }`}
                     />
                     {errors.bKashNumber && (
@@ -714,7 +788,7 @@ export const CheckoutPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block font-bold text-gray-700">
+                    <label className="block font-bold text-gray-700 dark:text-slate-300">
                       ট্রানজেকশন আইডি (TrxID) <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -722,15 +796,15 @@ export const CheckoutPage: React.FC = () => {
                       value={trxId}
                       onChange={(e) => setTrxId(e.target.value.toUpperCase())}
                       placeholder="যেমন: BK9A82J103"
-                      className={`w-full px-3 py-2 rounded-xl border bg-white font-mono uppercase ${
-                        errors.trxId ? 'border-rose-400' : 'border-gray-300'
+                      className={`w-full px-3 py-2 rounded-xl border bg-white dark:bg-[#141f17] text-slate-900 dark:text-slate-100 font-mono uppercase ${
+                        errors.trxId ? 'border-rose-400' : 'border-gray-300 dark:border-[#27392c]'
                       }`}
                     />
                     {errors.trxId && <p className="text-[11px] text-rose-500">{errors.trxId}</p>}
                   </div>
                 </div>
 
-                <p className="text-[10px] text-amber-700 italic">
+                <p className="text-[10px] text-amber-700 dark:text-amber-400 italic">
                   * পেমেন্ট যাচাইয়ের পর অর্ডার স্ট্যাটাস কনফার্মড হবে। কোনো ভুয়া ট্রানজেকশন নিশ্চিত করা হয় না।
                 </p>
               </div>
@@ -740,12 +814,12 @@ export const CheckoutPage: React.FC = () => {
 
         {/* Right Column: Order Review & Place Order Button */}
         <div className="space-y-4">
-          <div className="bg-white rounded-3xl p-5 border border-gray-200 shadow-xs space-y-4">
-            <h3 className="font-bold text-sm text-gray-900 border-b border-gray-100 pb-2.5 tabular-nums">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-5 border border-gray-200 dark:border-[#27392c] shadow-xs space-y-4">
+            <h3 className="font-bold text-sm text-gray-900 dark:text-slate-100 border-b border-gray-100 dark:border-[#27392c] pb-2.5 tabular-nums">
               {language === 'bn' ? 'অর্ডার আইটেম সমূহ' : 'Order Items'} ({formatLocalizedNumber(cart.length, language)})
             </h3>
 
-            <div className="divide-y divide-gray-100 max-h-56 overflow-y-auto pr-1">
+            <div className="divide-y divide-gray-100 dark:divide-[#27392c] max-h-56 overflow-y-auto pr-1">
               {cart.map((item) => {
                 const priceCalc = calculateEffectivePrice(
                   item.product.regularPrice,
@@ -761,25 +835,25 @@ export const CheckoutPage: React.FC = () => {
                       <img
                         src={item.product.image}
                         alt=""
-                        className="w-10 h-10 object-contain rounded-lg bg-gray-50 p-1 shrink-0"
+                        className="w-10 h-10 object-contain rounded-lg bg-gray-50 dark:bg-[#1a271e] p-1 shrink-0"
                       />
                       <div className="truncate">
                         <div className="flex items-center gap-1.5">
-                          <p className="font-semibold text-gray-900 truncate">
+                          <p className="font-semibold text-gray-900 dark:text-slate-100 truncate">
                             {language === 'bn' ? item.product.nameBn : item.product.name}
                           </p>
                           {item.product.isFreeDelivery && (
-                            <span className="shrink-0 text-[9px] font-bold bg-emerald-100 text-[#006B35] px-1.5 py-0.5 rounded">
+                            <span className="shrink-0 text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-[#006B35] dark:text-emerald-400 px-1.5 py-0.5 rounded">
                               ফ্রি ডেলিভারি
                             </span>
                           )}
                         </div>
                         <div className="flex items-center gap-1.5 text-[10px] font-mono">
-                          <span className="text-gray-500 tabular-nums">
+                          <span className="text-gray-500 dark:text-slate-400 tabular-nums">
                             {formatLocalizedNumber(item.quantity, language)} x {formatCurrency(priceCalc.effectivePrice, language)}
                           </span>
                           {hasActiveDiscount && (
-                            <span className="text-gray-400 line-through">
+                            <span className="text-gray-400 dark:text-slate-500 line-through">
                               {formatCurrency(priceCalc.regularPrice, language)}
                             </span>
                           )}
@@ -787,11 +861,11 @@ export const CheckoutPage: React.FC = () => {
                       </div>
                     </div>
                     <div className="flex flex-col items-end shrink-0">
-                      <span className="font-bold text-[#007A3D]">
+                      <span className="font-bold text-[#007A3D] dark:text-emerald-400">
                         {formatCurrency(priceCalc.effectivePrice * item.quantity, language)}
                       </span>
                       {hasActiveDiscount && (
-                        <span className="text-[10px] text-gray-400 line-through">
+                        <span className="text-[10px] text-gray-400 dark:text-slate-500 line-through">
                           {formatCurrency(priceCalc.regularPrice * item.quantity, language)}
                         </span>
                       )}
@@ -802,17 +876,17 @@ export const CheckoutPage: React.FC = () => {
             </div>
 
             {/* Coupon Application Box */}
-            <div className="pt-2 border-t border-slate-100">
+            <div className="pt-2 border-t border-slate-100 dark:border-[#27392c]">
               {activeCoupon ? (
-                <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1.5 text-emerald-800 font-bold">
+                <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/50 rounded-xl border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300 font-bold">
                     <Ticket className="w-3.5 h-3.5" />
                     <span>কুপন কোড: {activeCoupon.code}</span>
                   </div>
                   <button
                     type="button"
                     onClick={removeCoupon}
-                    className="text-rose-600 hover:text-rose-800 text-[11px] font-semibold"
+                    className="text-rose-600 dark:text-rose-400 hover:text-rose-800 text-[11px] font-semibold cursor-pointer"
                   >
                     মুছে ফেলুন
                   </button>
@@ -823,13 +897,19 @@ export const CheckoutPage: React.FC = () => {
                     type="text"
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                    placeholder="কুপন কোড (যেমন: HAAT100)"
-                    className="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-mono uppercase"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleApplyCoupon(e);
+                      }
+                    }}
+                    placeholder="কুপন কোড (যেমন: HAAT10)"
+                    className="flex-1 px-3 py-1.5 border border-slate-200 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 rounded-lg text-xs font-mono uppercase placeholder:text-gray-400 dark:placeholder:text-slate-500"
                   />
                   <button
                     type="button"
                     onClick={handleApplyCoupon}
-                    className="px-3 py-1.5 bg-[#006B35] text-white rounded-lg text-xs font-bold"
+                    className="px-3 py-1.5 bg-[#006B35] hover:bg-[#005228] text-white rounded-lg text-xs font-bold cursor-pointer"
                   >
                     প্রয়োগ
                   </button>
@@ -838,42 +918,46 @@ export const CheckoutPage: React.FC = () => {
             </div>
 
             {/* Dynamic Shipping Zone Pill */}
-            <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-[11px] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[#006B35] font-bold min-w-0">
+            <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[#006B35] dark:text-emerald-400 font-bold min-w-0">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">
-                  {isManualAddress ? 'কাস্টম ঠিকানা' : `${district || 'ঢাকা'}${upazila ? `, ${upazila}` : ''}`}
+                  {isManualAddress
+                    ? language === 'bn'
+                      ? 'কাস্টম ঠিকানা'
+                      : 'Custom Address'
+                    : `${district || (language === 'bn' ? 'ঢাকা' : 'Dhaka')}${upazila ? `, ${upazila}` : ''}`}
                 </span>
               </div>
-              <span className="text-[10px] font-bold text-emerald-800 bg-white px-2 py-0.5 rounded-md border border-emerald-200 shrink-0">
+              <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 bg-white dark:bg-[#141f17] px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800/60 shrink-0">
                 {language === 'bn' ? courierCalculation.zoneLabelBn : courierCalculation.zoneLabelEn}
               </span>
             </div>
 
             {/* Calculations */}
-            <div className="space-y-2 text-xs border-t border-gray-100 pt-3 tabular-nums">
-              <div className="flex justify-between text-gray-600">
+            <div className="space-y-2 text-xs border-t border-gray-100 dark:border-[#27392c] pt-3 tabular-nums">
+              <div className="flex justify-between text-gray-600 dark:text-slate-400">
                 <span>{language === 'bn' ? 'উপমোট (Subtotal):' : 'Subtotal:'}</span>
-                <span className="font-bold text-gray-900 tabular-nums">
+                <span className="font-bold text-gray-900 dark:text-slate-100 tabular-nums">
                   {formatCurrency(cartTotals.subtotal, language)}
                 </span>
               </div>
 
               {cartTotals.couponDiscount > 0 && (
-                <div className="flex justify-between text-emerald-600 font-semibold tabular-nums">
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
                   <span>{language === 'bn' ? 'কুপন ছাড় (Discount):' : 'Coupon Discount:'}</span>
                   <span>- {formatCurrency(cartTotals.couponDiscount, language)}</span>
                 </div>
               )}
 
-              <div className="flex justify-between text-gray-600 items-start">
+              <div className="flex justify-between text-gray-600 dark:text-slate-400 items-start">
                 <div className="flex flex-col">
                   <span>
                     {language === 'bn'
-                      ? `ডেলিভারি চার্জ (${selectedCourier.name}):`
-                      : `Delivery Charge (${selectedCourier.name}):`}
+                      ? `ডেলিভারি চার্জ (${selectedCourier?.name || ''}):`
+                      : `Delivery Charge (${selectedCourier?.name || ''}):`}
                   </span>
-                  <span className="text-[11px] text-gray-500">
+                  <span className="text-[11px] text-gray-500 dark:text-slate-400">
                     {courierCalculation.isFree
                       ? courierCalculation.isFreeByProduct
                         ? 'সব পণ্যে ফ্রি ডেলিভারি সুবিধা প্রযোজ্য'
@@ -883,20 +967,22 @@ export const CheckoutPage: React.FC = () => {
                 </div>
                 <span
                   className={`font-bold shrink-0 tabular-nums ${
-                    calculatedFreight === 0 ? 'text-emerald-600' : 'text-gray-900'
+                    calculatedFreight === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-slate-100'
                   }`}
                 >
                   {calculatedFreight === 0
-                    ? 'ফ্রি (FREE)'
+                    ? language === 'bn'
+                      ? 'ফ্রি (FREE)'
+                      : 'FREE'
                     : formatCurrency(calculatedFreight, language)}
                 </span>
               </div>
 
-              <div className="pt-2 border-t border-gray-200 flex justify-between items-baseline">
-                <span className="font-black text-sm text-gray-900">
+              <div className="pt-2 border-t border-gray-200 dark:border-[#27392c] flex justify-between items-baseline">
+                <span className="font-black text-sm text-gray-900 dark:text-slate-100">
                   {language === 'bn' ? 'সর্বমোট (Final Total):' : 'Final Total:'}
                 </span>
-                <span className="text-xl font-extrabold text-[#006B35] tabular-nums tracking-tight">
+                <span className="text-xl font-extrabold text-[#006B35] dark:text-emerald-400 tabular-nums tracking-tight">
                   {formatCurrency(finalOrderTotal, language)}
                 </span>
               </div>
@@ -905,10 +991,10 @@ export const CheckoutPage: React.FC = () => {
             {/* Place Order Button */}
             <button
               type="submit"
-              disabled={isSubmitting || cart.length === 0 || isAccountRestricted}
-              className={`w-full py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-all ${
-                isSubmitting || cart.length === 0 || isAccountRestricted
-                  ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+              disabled={isSubmitting || cart.length === 0 || isAccountRestricted || !hasEnabledPaymentMethod}
+              className={`w-full py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer ${
+                isSubmitting || cart.length === 0 || isAccountRestricted || !hasEnabledPaymentMethod
+                  ? 'bg-gray-300 dark:bg-[#1a271e] text-gray-500 dark:text-slate-500 cursor-not-allowed'
                   : 'bg-[#006B35] hover:bg-[#005228] text-white hover:shadow-lg active:scale-98'
               }`}
             >
@@ -922,9 +1008,9 @@ export const CheckoutPage: React.FC = () => {
               </span>
             </button>
 
-            <div className="text-center text-[10px] text-gray-400 space-y-1 pt-1">
+            <div className="text-center text-[10px] text-gray-400 dark:text-slate-500 space-y-1 pt-1">
               <p>অর্ডার সাবমিট করার মাধ্যমে আপনি হাট বাজারের শর্তাবলীর সাথে সম্মত হচ্ছেন</p>
-              <p className="text-[#006B35] font-medium tabular-nums">
+              <p className="text-[#006B35] dark:text-emerald-400 font-medium tabular-nums">
                 ২৪/৭ হটলাইন সহায়তা: {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
               </p>
             </div>
@@ -935,45 +1021,45 @@ export const CheckoutPage: React.FC = () => {
       {/* Explicit Order Confirmation Modal (Requirement G) */}
       {showConfirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-gray-200 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <div className="flex items-center gap-2 text-[#006B35]">
-                <CheckCircle2 className="w-5 h-5 text-[#006B35]" />
-                <h3 className="font-bold text-base text-gray-900">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-gray-200 dark:border-[#27392c] space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-[#27392c] pb-3">
+              <div className="flex items-center gap-2 text-[#006B35] dark:text-emerald-400">
+                <CheckCircle2 className="w-5 h-5 text-[#006B35] dark:text-emerald-400" />
+                <h3 className="font-bold text-base text-gray-900 dark:text-slate-100">
                   অর্ডার চূড়ান্ত নিশ্চিতকরণ (Order Confirmation)
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowConfirmModal(false)}
-                className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-gray-600 leading-relaxed">
+            <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed">
               অনুগ্রহ করে আপনার ডেলিভারি ঠিকানা ও অর্ডারের বিবরণ পরীক্ষা করে নিশ্চিত করুন:
             </p>
 
             {/* Customer & Address Details */}
-            <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200/80 text-xs space-y-2">
-              <div className="flex items-center gap-2 text-gray-900 font-bold">
-                <User className="w-3.5 h-3.5 text-[#006B35]" />
+            <div className="bg-gray-50 dark:bg-[#1a271e] rounded-2xl p-4 border border-gray-200/80 dark:border-[#27392c] text-xs space-y-2">
+              <div className="flex items-center gap-2 text-gray-900 dark:text-slate-100 font-bold">
+                <User className="w-3.5 h-3.5 text-[#006B35] dark:text-emerald-400" />
                 <span>প্রাপকের নাম: {name}</span>
               </div>
-              <div className="flex items-center gap-2 text-gray-900 font-bold">
-                <Phone className="w-3.5 h-3.5 text-[#006B35]" />
+              <div className="flex items-center gap-2 text-gray-900 dark:text-slate-100 font-bold">
+                <Phone className="w-3.5 h-3.5 text-[#006B35] dark:text-emerald-400" />
                 <span className="font-mono">মোবাইল: {phone}</span>
               </div>
-              <div className="flex items-start gap-2 text-gray-700 pt-1 border-t border-gray-200">
-                <MapPin className="w-3.5 h-3.5 text-[#006B35] shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2 text-gray-700 dark:text-slate-300 pt-1 border-t border-gray-200 dark:border-[#27392c]">
+                <MapPin className="w-3.5 h-3.5 text-[#006B35] dark:text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold block text-gray-900">ডেলিভারি ঠিকানা:</span>
+                  <span className="font-bold block text-gray-900 dark:text-slate-100">ডেলিভারি ঠিকানা:</span>
                   {isManualAddress ? (
-                    <p className="text-gray-800">{manualAddress}</p>
+                    <p className="text-gray-800 dark:text-slate-200">{manualAddress}</p>
                   ) : (
-                    <p className="text-gray-800">
+                    <p className="text-gray-800 dark:text-slate-200">
                       {addressDetails}, {village}, {thana}, {upazila}, {district}
                       {division ? `, ${division} বিভাগ` : ''}
                     </p>
@@ -984,19 +1070,19 @@ export const CheckoutPage: React.FC = () => {
 
             {/* Courier & Payment */}
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100">
-                <span className="text-gray-500 block text-[10px]">কুরিয়ার সার্ভিস</span>
-                <span className="font-bold text-emerald-950">{selectedCourier.name}</span>
+              <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/40 rounded-xl border border-emerald-100 dark:border-emerald-800/60">
+                <span className="text-gray-500 dark:text-slate-400 block text-[10px]">কুরিয়ার সার্ভিস</span>
+                <span className="font-bold text-emerald-950 dark:text-emerald-200">{selectedCourier?.name || ''}</span>
               </div>
-              <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-100">
-                <span className="text-gray-500 block text-[10px]">পেমেন্ট মাধ্যম</span>
-                <span className="font-bold text-emerald-950">{paymentMethod}</span>
+              <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/40 rounded-xl border border-emerald-100 dark:border-emerald-800/60">
+                <span className="text-gray-500 dark:text-slate-400 block text-[10px]">পেমেন্ট মাধ্যম</span>
+                <span className="font-bold text-emerald-950 dark:text-emerald-200">{paymentMethod}</span>
               </div>
             </div>
 
             {/* Items Summary */}
             <div className="space-y-1 pt-1 text-xs">
-              <span className="font-bold text-gray-800 block text-[11px] tabular-nums">
+              <span className="font-bold text-gray-800 dark:text-slate-200 block text-[11px] tabular-nums">
                 আইটেম সারসংক্ষেপ ({formatLocalizedNumber(cart.length, language)} টি পণ্য):
               </span>
               <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
@@ -1010,16 +1096,16 @@ export const CheckoutPage: React.FC = () => {
                   const hasActiveDiscount =
                     priceCalc.isDiscountActive && priceCalc.effectivePrice < priceCalc.regularPrice;
                   return (
-                    <div key={item.productId} className="flex items-center justify-between py-1 border-b border-gray-100 text-gray-700">
+                    <div key={item.productId} className="flex items-center justify-between py-1 border-b border-gray-100 dark:border-[#27392c] text-gray-700 dark:text-slate-300">
                       <span className="truncate max-w-[180px] tabular-nums">
                         {item.product.nameBn} × {formatLocalizedNumber(item.quantity, language)}
                       </span>
                       <div className="flex items-baseline gap-1.5 shrink-0">
-                        <span className="font-bold text-[#007A3D]">
+                        <span className="font-bold text-[#007A3D] dark:text-emerald-400">
                           {formatCurrency(priceCalc.effectivePrice * item.quantity, language)}
                         </span>
                         {hasActiveDiscount && (
-                          <span className="text-[11px] text-gray-400 line-through">
+                          <span className="text-[11px] text-gray-400 dark:text-slate-500 line-through">
                             {formatCurrency(priceCalc.regularPrice * item.quantity, language)}
                           </span>
                         )}
@@ -1031,26 +1117,26 @@ export const CheckoutPage: React.FC = () => {
             </div>
 
             {/* Subtotal, Delivery Charge & Final Total Breakdown */}
-            <div className="p-3.5 bg-[#006B35]/10 rounded-2xl space-y-1.5 text-xs">
-              <div className="flex items-center justify-between text-gray-700">
+            <div className="p-3.5 bg-[#006B35]/10 dark:bg-emerald-950/50 rounded-2xl space-y-1.5 text-xs">
+              <div className="flex items-center justify-between text-gray-700 dark:text-slate-300">
                 <span>উপমোট (Subtotal):</span>
-                <span className="font-bold">{formatCurrency(cartTotals.subtotal, language)}</span>
+                <span className="font-bold text-gray-900 dark:text-slate-100">{formatCurrency(cartTotals.subtotal, language)}</span>
               </div>
               {cartTotals.couponDiscount > 0 && (
-                <div className="flex items-center justify-between text-emerald-700 font-semibold">
+                <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
                   <span>কুপন ছাড় (Discount):</span>
                   <span>- {formatCurrency(cartTotals.couponDiscount, language)}</span>
                 </div>
               )}
-              <div className="flex items-center justify-between text-gray-700">
+              <div className="flex items-center justify-between text-gray-700 dark:text-slate-300">
                 <span>ডেলিভারি চার্জ ({courierCalculation.zoneLabelBn}):</span>
-                <span className={`font-bold ${calculatedFreight === 0 ? 'text-emerald-700' : 'text-gray-900'}`}>
+                <span className={`font-bold ${calculatedFreight === 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-900 dark:text-slate-100'}`}>
                   {calculatedFreight === 0 ? 'ফ্রি (FREE)' : formatCurrency(calculatedFreight, language)}
                 </span>
               </div>
-              <div className="pt-1.5 border-t border-[#006B35]/20 flex items-center justify-between">
-                <span className="font-bold text-gray-900">সর্বমোট প্রদেয় মূল্য (Final Total):</span>
-                <span className="text-base font-black text-[#006B35]">
+              <div className="pt-1.5 border-t border-[#006B35]/20 dark:border-emerald-800/60 flex items-center justify-between">
+                <span className="font-bold text-gray-900 dark:text-slate-100">সর্বমোট প্রদেয় মূল্য (Final Total):</span>
+                <span className="text-base font-black text-[#006B35] dark:text-emerald-400">
                   {formatCurrency(finalOrderTotal, language)}
                 </span>
               </div>
@@ -1061,7 +1147,7 @@ export const CheckoutPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowConfirmModal(false)}
-                className="w-1/2 py-2.5 border border-gray-300 text-gray-700 text-xs font-bold rounded-xl hover:bg-gray-50 cursor-pointer"
+                className="w-1/2 py-2.5 border border-gray-300 dark:border-[#27392c] text-gray-700 dark:text-slate-200 text-xs font-bold rounded-xl hover:bg-gray-50 dark:hover:bg-[#1a271e] cursor-pointer"
               >
                 তথ্য পরিবর্তন (Edit)
               </button>

@@ -67,8 +67,11 @@ export const ProductDetailsPage: React.FC = () => {
   const daysLeft = getDaysUntilExpiry(product.expiryDate);
   const inSavedItems = isInSavedItems(product.id);
 
-  // Filter reviews for this product
-  const productReviews = reviews.filter((r) => r.productId === product.id);
+  // Filter visible reviews for this product (exclude Hidden/unapproved)
+  const productReviews = reviews.filter(
+    (r) => r.productId === product.id && r.status === 'Approved'
+  );
+  const specEntries = Object.entries(product.specifications || {});
 
   const handleBuyNow = () => {
     addToCart(product, quantity);
@@ -88,7 +91,7 @@ export const ProductDetailsPage: React.FC = () => {
       <div className="flex items-center justify-between">
         <button
           onClick={() => navigateTo('home')}
-          className="flex items-center gap-2 text-xs font-bold text-gray-600 hover:text-[#007A3D]"
+          className="flex items-center gap-2 text-xs font-bold text-gray-600 dark:text-slate-300 hover:text-[#007A3D] dark:hover:text-emerald-400 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>{language === 'bn' ? 'হোমে ফিরে যান' : 'Back'}</span>
@@ -97,15 +100,15 @@ export const ProductDetailsPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             onClick={handleShare}
-            className="p-2 rounded-full border border-gray-200 text-gray-500 hover:text-gray-700 bg-white"
+            className="p-2 rounded-full border border-gray-200 dark:border-[#27392c] text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-white bg-white dark:bg-[#141f17] cursor-pointer"
             title="Share Product"
           >
             <Share2 className="w-4 h-4" />
           </button>
           <button
             onClick={() => toggleSavedItem(product.id)}
-            className={`p-2 rounded-full border border-gray-200 bg-white transition-colors cursor-pointer ${
-              inSavedItems ? 'text-rose-600 border-rose-200 bg-rose-50' : 'text-gray-500 hover:text-rose-500'
+            className={`p-2 rounded-full border border-gray-200 dark:border-[#27392c] bg-white dark:bg-[#141f17] transition-colors cursor-pointer ${
+              inSavedItems ? 'text-rose-600 border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50' : 'text-gray-500 dark:text-slate-300 hover:text-rose-500'
             }`}
             title={language === 'bn' ? 'সংরক্ষিত পণ্য' : 'Saved Items'}
             aria-label="Toggle Saved Items"
@@ -116,10 +119,10 @@ export const ProductDetailsPage: React.FC = () => {
       </div>
 
       {/* Main Product Section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-white rounded-3xl p-5 sm:p-8 border border-gray-200/80 shadow-xs">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-white dark:bg-[#141f17] rounded-3xl p-5 sm:p-8 border border-gray-200/80 dark:border-[#27392c] shadow-xs">
         {/* Left: Product Images with watermark */}
         <div className="space-y-3">
-          <div className="aspect-square bg-gray-50 rounded-2xl p-6 border border-gray-100 flex items-center justify-center relative overflow-hidden group">
+          <div className="aspect-square bg-gray-50 dark:bg-[#1a271e] rounded-2xl p-6 border border-gray-100 dark:border-[#27392c] flex items-center justify-center relative overflow-hidden group">
             <img
               src={product.image}
               alt={product.name}
@@ -137,7 +140,7 @@ export const ProductDetailsPage: React.FC = () => {
           </div>
 
           <div className="flex gap-2">
-            <div className="w-16 h-16 rounded-xl border-2 border-[#007A3D] p-1 bg-gray-50 flex items-center justify-center">
+            <div className="w-16 h-16 rounded-xl border-2 border-[#007A3D] p-1 bg-gray-50 dark:bg-[#1a271e] flex items-center justify-center">
               <img src={product.image} alt="" className="max-h-full max-w-full object-contain" />
             </div>
           </div>
@@ -149,7 +152,7 @@ export const ProductDetailsPage: React.FC = () => {
             {/* Category, Free Delivery & Stock */}
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+                <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 rounded-full border border-emerald-100 dark:border-emerald-800/60">
                   {language === 'bn' ? product.categoryBn : product.category}
                 </span>
                 {product.isFreeDelivery && (
@@ -162,7 +165,7 @@ export const ProductDetailsPage: React.FC = () => {
 
               <div className="flex items-center gap-1.5 text-xs font-bold tabular-nums">
                 {product.stock > 0 && !isExpired ? (
-                  <span className="text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md flex items-center gap-1 tabular-nums">
+                  <span className="text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-md flex items-center gap-1 tabular-nums">
                     <Check className="w-3.5 h-3.5" />
                     <span>
                       {language === 'bn'
@@ -171,7 +174,7 @@ export const ProductDetailsPage: React.FC = () => {
                     </span>
                   </span>
                 ) : (
-                  <span className="text-rose-600 bg-rose-50 px-2.5 py-0.5 rounded-md font-bold">
+                  <span className="text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2.5 py-0.5 rounded-md font-bold">
                     {language === 'bn' ? 'স্টক শেষ (Out of Stock)' : 'Out of Stock'}
                   </span>
                 )}
@@ -179,32 +182,32 @@ export const ProductDetailsPage: React.FC = () => {
             </div>
 
             {/* Product Name */}
-            <h1 className="text-xl sm:text-2xl font-black text-gray-900 leading-snug">
+            <h1 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-slate-100 leading-snug">
               {language === 'bn' ? product.nameBn : product.name}
             </h1>
-            <p className="text-xs text-gray-500 font-medium tabular-nums">{product.name} • {product.unit}</p>
+            <p className="text-xs text-gray-500 dark:text-slate-400 font-medium tabular-nums">{product.name} • {product.unit}</p>
 
             {/* Rating & Reviews Bar */}
-            <div className="flex items-center gap-3 py-1 border-b border-gray-100 tabular-nums">
+            <div className="flex items-center gap-3 py-1 border-b border-gray-100 dark:border-[#27392c] tabular-nums">
               <div className="flex items-center text-amber-500">
                 <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                <span className="text-sm font-bold text-gray-900 ml-1.5 tabular-nums">
+                <span className="text-sm font-bold text-gray-900 dark:text-slate-100 ml-1.5 tabular-nums">
                   {formatLocalizedNumber(product.rating, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                 </span>
               </div>
-              <span className="text-gray-300">|</span>
+              <span className="text-gray-300 dark:text-slate-700">|</span>
               <button
                 onClick={() => navigateTo('reviews', { productId: product.id })}
-                className="text-xs font-semibold text-[#007A3D] hover:underline tabular-nums cursor-pointer"
+                className="text-xs font-semibold text-[#007A3D] dark:text-emerald-400 hover:underline tabular-nums cursor-pointer"
               >
                 {formatLocalizedNumber(product.reviewCount, language)} {language === 'bn' ? 'টি কাস্টমার রিভিউ' : 'Customer Reviews'}
               </button>
             </div>
 
             {/* Price Box */}
-            <div className="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-100 space-y-1 tabular-nums">
+            <div className="bg-emerald-50/70 dark:bg-emerald-950/30 rounded-2xl p-4 border border-emerald-100 dark:border-emerald-900/50 space-y-1 tabular-nums">
               <div className="flex items-baseline gap-3">
-                <span className="text-2xl sm:text-3xl font-extrabold text-[#007A3D] tabular-nums tracking-tight">
+                <span className="text-2xl sm:text-3xl font-extrabold text-[#007A3D] dark:text-emerald-400 tabular-nums tracking-tight">
                   {formatCurrency(priceCalc.effectivePrice, language)}
                 </span>
                 {priceCalc.isDiscountActive && priceCalc.effectivePrice < priceCalc.regularPrice && (
@@ -213,14 +216,14 @@ export const ProductDetailsPage: React.FC = () => {
                   </span>
                 )}
                 {priceCalc.isDiscountActive && (
-                  <span className="text-xs font-bold text-[#e11d48] bg-rose-100 px-2 py-0.5 rounded tabular-nums">
+                  <span className="text-xs font-bold text-[#e11d48] bg-rose-100 dark:bg-rose-950/70 px-2 py-0.5 rounded tabular-nums">
                     {formatLocalizedNumber(priceCalc.discountPercentage, language)}% {language === 'bn' ? 'ছাড়' : 'OFF'}
                   </span>
                 )}
               </div>
 
               {priceCalc.savings > 0 && (
-                <p className="text-xs text-emerald-700 font-bold tabular-nums">
+                <p className="text-xs text-emerald-700 dark:text-emerald-300 font-bold tabular-nums">
                   {language === 'bn'
                     ? `আপনি সাশ্রয় করছেন: ${formatCurrency(priceCalc.savings, language)}`
                     : `You save: ${formatCurrency(priceCalc.savings, language)}`}
@@ -229,8 +232,8 @@ export const ProductDetailsPage: React.FC = () => {
             </div>
 
             {/* Expiry Date Alert */}
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-700 tabular-nums">
-              <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-gray-50 dark:bg-[#1a271e] border border-gray-200 dark:border-[#27392c] text-xs text-gray-700 dark:text-slate-300 tabular-nums">
+              <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <div>
                 <strong>{language === 'bn' ? 'মেয়াদ উত্তীর্ণের তারিখ:' : 'Expiry Date:'}</strong>{' '}
                 {new Date(product.expiryDate).toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-GB', {
@@ -250,38 +253,38 @@ export const ProductDetailsPage: React.FC = () => {
 
             {/* Quantity Selector */}
             <div className="pt-2 flex items-center gap-4 tabular-nums">
-              <span className="text-xs font-bold text-gray-700">
+              <span className="text-xs font-bold text-gray-700 dark:text-slate-300">
                 {language === 'bn' ? 'পরিমাণ নির্বাচন:' : 'Quantity:'}
               </span>
-              <div className="flex items-center border border-gray-300 rounded-xl bg-white">
+              <div className="flex items-center border border-gray-300 dark:border-[#27392c] rounded-xl bg-white dark:bg-[#1a271e]">
                 <button
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="p-2 text-gray-600 hover:text-black hover:bg-gray-100 rounded-l-xl transition-colors cursor-pointer"
+                  className="p-2 text-gray-600 dark:text-slate-300 hover:text-black dark:hover:text-white hover:bg-gray-100 dark:hover:bg-[#223227] rounded-l-xl transition-colors cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <span className="min-w-[2.75rem] px-1.5 text-center font-bold text-sm text-gray-900 font-mono tabular-nums">
+                <span className="min-w-[2.75rem] px-1.5 text-center font-bold text-sm text-gray-900 dark:text-slate-100 font-mono tabular-nums">
                   {formatLocalizedNumber(quantity, language)}
                 </span>
                 <button
-                  onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
-                  className="p-2 text-gray-600 hover:text-black hover:bg-gray-100 rounded-r-xl transition-colors cursor-pointer"
+                  onClick={() => setQuantity((q) => Math.min(Math.max(1, product.stock), q + 1))}
+                  className="p-2 text-gray-600 dark:text-slate-300 hover:text-black dark:hover:text-white hover:bg-gray-100 dark:hover:bg-[#223227] rounded-r-xl transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <span className="text-xs text-gray-600 font-medium tabular-nums">
+              <span className="text-xs text-gray-600 dark:text-slate-300 font-medium tabular-nums">
                 {language === 'bn' ? `মোট: ${formatCurrency(priceCalc.effectivePrice * quantity, language)}` : `Subtotal: ${formatCurrency(priceCalc.effectivePrice * quantity, language)}`}
               </span>
             </div>
           </div>
 
           {/* Action Buttons: Add to Cart & Buy Now */}
-          <div className="grid grid-cols-2 gap-3 pt-4 border-t border-gray-100">
+          <div className="grid grid-cols-2 gap-3 pt-4 border-t border-gray-100 dark:border-[#27392c]">
             <button
               onClick={() => addToCart(product, quantity)}
               disabled={product.stock <= 0 || isExpired}
-              className={`py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border-2 border-[#007A3D] text-[#007A3D] hover:bg-emerald-50 transition-all ${
+              className={`py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border-2 border-[#007A3D] text-[#007A3D] dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-all cursor-pointer ${
                 product.stock <= 0 || isExpired ? 'opacity-50 cursor-not-allowed' : ''
               }`}
             >
@@ -304,72 +307,93 @@ export const ProductDetailsPage: React.FC = () => {
       </div>
 
       {/* Description & Specifications Tabs */}
-      <div className="bg-white rounded-3xl p-5 sm:p-8 border border-gray-200/80 shadow-xs space-y-6">
+      <div className="bg-white dark:bg-[#141f17] rounded-3xl p-5 sm:p-8 border border-gray-200/80 dark:border-[#27392c] shadow-xs space-y-6">
         <div>
-          <h2 className="text-lg font-black text-gray-900 border-b border-gray-100 pb-3">
+          <h2 className="text-lg font-black text-gray-900 dark:text-slate-100 border-b border-gray-100 dark:border-[#27392c] pb-3">
             {language === 'bn' ? 'পণ্যের বিবরণ ও বৈশিষ্ট্য' : 'Description & Specifications'}
           </h2>
-          <div className="pt-4 text-sm text-gray-700 leading-relaxed space-y-2">
+          <div className="pt-4 text-sm text-gray-700 dark:text-slate-300 leading-relaxed space-y-2">
             <p>{product.descriptionBn}</p>
-            <p className="text-gray-500 text-xs italic">{product.description}</p>
+            {product.description && (
+              <p className="text-gray-500 dark:text-slate-400 text-xs italic">{product.description}</p>
+            )}
           </div>
         </div>
 
         {/* Specifications Table */}
-        <div>
-          <h3 className="text-sm font-bold text-gray-900 mb-3">
-            {language === 'bn' ? 'প্রোডাক্ট স্পেসিফিকেশন' : 'Technical Specifications'}
-          </h3>
-          <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 overflow-hidden text-xs">
-            {Object.entries(product.specifications).map(([key, val], idx) => (
-              <div
-                key={key}
-                className={`grid grid-cols-3 p-3 ${idx % 2 === 0 ? 'bg-gray-50/60' : 'bg-white'}`}
-              >
-                <span className="font-bold text-gray-700 col-span-1">{key}</span>
-                <span className="text-gray-600 col-span-2">{val}</span>
-              </div>
-            ))}
+        {specEntries.length > 0 && (
+          <div>
+            <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100 mb-3">
+              {language === 'bn' ? 'প্রোডাক্ট স্পেসিফিকেশন' : 'Technical Specifications'}
+            </h3>
+            <div className="divide-y divide-gray-100 dark:divide-[#27392c] rounded-xl border border-gray-200 dark:border-[#27392c] overflow-hidden text-xs">
+              {specEntries.map(([key, val], idx) => (
+                <div
+                  key={key}
+                  className={`grid grid-cols-3 p-3 ${
+                    idx % 2 === 0
+                      ? 'bg-gray-50/60 dark:bg-[#1a271e]'
+                      : 'bg-white dark:bg-[#141f17]'
+                  }`}
+                >
+                  <span className="font-bold text-gray-700 dark:text-slate-200 col-span-1">{key}</span>
+                  <span className="text-gray-600 dark:text-slate-300 col-span-2">{val}</span>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Reviews Snapshot */}
-        <div className="pt-4 border-t border-gray-100">
+        <div className="pt-4 border-t border-gray-100 dark:border-[#27392c]">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-gray-900">
+            <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
               {language === 'bn' ? 'গ্রাহকদের মতামত ও রেটিং' : 'Customer Feedback'}
             </h3>
             <button
               onClick={() => navigateTo('reviews', { productId: product.id })}
-              className="text-xs font-bold text-[#007A3D] hover:underline"
+              className="text-xs font-bold text-[#007A3D] dark:text-emerald-400 hover:underline cursor-pointer"
             >
-              রিভিউ লিখুন বা দেখুন →
+              {language === 'bn' ? 'রিভিউ লিখুন বা দেখুন →' : 'Write or View Reviews →'}
             </button>
           </div>
 
-          <div className="space-y-3">
-            {productReviews.slice(0, 2).map((rev) => (
-              <div key={rev.id} className="p-3 rounded-xl bg-gray-50 border border-gray-100 space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-gray-800">{rev.customerName}</span>
-                    {rev.isVerifiedPurchase && (
-                      <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-semibold">
-                        ✓ যাচাইকৃত ক্রেতা
-                      </span>
-                    )}
+          {productReviews.length === 0 ? (
+            <p className="text-xs text-gray-400 dark:text-slate-400">
+              {language === 'bn'
+                ? 'এই পণ্যে এখনো কোনো রিভিউ প্রকাশিত হয়নি। প্রথম রিভিউ দিন!'
+                : 'No published reviews yet for this product.'}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {productReviews.slice(0, 3).map((rev) => (
+                <div key={rev.id} className="p-3 rounded-xl bg-gray-50 dark:bg-[#1a271e] border border-gray-100 dark:border-[#27392c] space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-gray-800 dark:text-slate-100">{rev.customerName}</span>
+                      {rev.isVerifiedPurchase && (
+                        <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 px-1.5 py-0.2 rounded font-semibold">
+                          ✓ {language === 'bn' ? 'যাচাইকৃত ক্রেতা' : 'Verified Buyer'}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-gray-400 dark:text-slate-400">{rev.date}</span>
                   </div>
-                  <span className="text-gray-400">{rev.date}</span>
+                  <div className="flex items-center text-amber-400 text-xs">
+                    {[...Array(rev.rating)].map((_, i) => (
+                      <Star key={i} className="w-3 h-3 fill-amber-400" />
+                    ))}
+                  </div>
+                  <p className="text-xs text-gray-600 dark:text-slate-300">{rev.comment}</p>
+                  {rev.adminReply && (
+                    <div className="mt-1.5 p-2 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50 text-[11px] text-emerald-900 dark:text-emerald-200">
+                      <strong className="font-bold">Haatbazar.com:</strong> {rev.adminReply}
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center text-amber-400 text-xs">
-                  {[...Array(rev.rating)].map((_, i) => (
-                    <Star key={i} className="w-3 h-3 fill-amber-400" />
-                  ))}
-                </div>
-                <p className="text-xs text-gray-600">{rev.comment}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

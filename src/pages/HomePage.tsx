@@ -40,21 +40,24 @@ export const HomePage: React.FC = () => {
   // Fresh seed on every load or pull-down so newly added & trending products surface cleanly
   const [refreshSeed, setRefreshSeed] = useState<number>(() => generateDiscoverySeed());
 
-  // Flash sale countdown timer
-  const [timeLeft, setTimeLeft] = useState({ hours: 14, minutes: 32, seconds: 45 });
+  // Real-time daily Flash Sale countdown timer until midnight
+  const getTimeUntilMidnight = () => {
+    const now = new Date();
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    const diffSec = Math.max(0, Math.floor((midnight.getTime() - now.getTime()) / 1000));
+    return {
+      hours: Math.floor(diffSec / 3600),
+      minutes: Math.floor((diffSec % 3600) / 60),
+      seconds: diffSec % 60,
+    };
+  };
+
+  const [timeLeft, setTimeLeft] = useState(getTimeUntilMidnight);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev.seconds > 0) {
-          return { ...prev, seconds: prev.seconds - 1 };
-        } else if (prev.minutes > 0) {
-          return { ...prev, minutes: 59, seconds: 59 };
-        } else if (prev.hours > 0) {
-          return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
-        }
-        return { hours: 24, minutes: 0, seconds: 0 };
-      });
+      setTimeLeft(getTimeUntilMidnight());
     }, 1000);
     return () => clearInterval(timer);
   }, []);
@@ -469,7 +472,7 @@ export const HomePage: React.FC = () => {
                           ? 'সর্বোচ্চ ডিসকাউন্ট ও ফ্ল্যাশ সেল'
                           : 'Top Discounts & Flash Sale'}
                       </h2>
-                      <span className="bg-[#e11d48] text-white text-[10px] font-black px-2 py-0.5 rounded-full animate-pulse">
+                      <span className="bg-[#e11d48] text-white text-[10px] font-black px-2 py-0.5 rounded-full">
                         LIVE
                       </span>
                     </div>

@@ -341,7 +341,7 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
                 type="text"
                 value={cloudName}
                 onChange={(e) => setCloudName(e.target.value)}
-                placeholder="उदा: haatbazar-media"
+                placeholder="যেমন: haatbazar-media"
                 className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-mono"
               />
             </div>
@@ -353,7 +353,7 @@ export const CloudinaryImageUploader: React.FC<CloudinaryImageUploaderProps> = (
                 type="text"
                 value={uploadPreset}
                 onChange={(e) => setUploadPreset(e.target.value)}
-                placeholder="उदा: haatbazar_unsigned"
+                placeholder="যেমন: haatbazar_unsigned"
                 className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs font-mono"
               />
             </div>

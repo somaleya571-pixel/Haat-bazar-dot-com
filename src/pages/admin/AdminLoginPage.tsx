@@ -124,7 +124,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
           <div className="mb-6 bg-rose-950/80 border-2 border-rose-500/80 rounded-2xl p-4.5 text-rose-100 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-top-4 duration-300">
             <div className="flex items-start gap-3">
               <div className="w-8 h-8 rounded-xl bg-rose-500/30 flex items-center justify-center shrink-0 mt-0.5 border border-rose-400/50">
-                <AlertTriangle className="w-4 h-4 text-rose-300 animate-pulse" />
+                <AlertTriangle className="w-4 h-4 text-rose-300" />
               </div>
               <div className="flex-1 text-xs">
                 <h4 className="font-bold text-white text-sm mb-1 flex items-center gap-2">
@@ -169,7 +169,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
             </p>
 
             <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-900/40 text-[#006B35] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>একক-সেশন সুরক্ষা সক্রিয় (Strict Single-Session)</span>
             </div>
           </div>
@@ -275,7 +275,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
                 </>
               ) : lockoutSeconds > 0 ? (
                 <>
-                  <Clock className="w-4 h-4 animate-pulse" />
+                  <Clock className="w-4 h-4" />
                   <span>লকড: {lockoutSeconds} সেকেন্ড অপেক্ষা করুন</span>
                 </>
               ) : (

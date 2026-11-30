@@ -41,6 +41,9 @@ import {
 import {
   calculateEffectivePrice,
   calculateCourierDeliveryCharge,
+  formatCurrency,
+  formatLocalizedNumber,
+  isProductExpired,
 } from '../utils/pricing';
 import {
   sanitizeBengaliName,
@@ -92,8 +95,8 @@ import {
 
 
 export const DEFAULT_OFFICIAL_CONTACT: OfficialContactInfo = {
-  hotline: '+880 1700-123456',
-  phone: '+880 1700-123456',
+  hotline: '+880 1604-050631',
+  phone: '+880 1604-050631',
   email: 'official@haatbazar.com',
   gmail: 'haatbazar.official@gmail.com',
   supportHours: 'সকাল ৮:০০টা - রাত ১১:০০টা (প্রতিদিন)',
@@ -101,6 +104,82 @@ export const DEFAULT_OFFICIAL_CONTACT: OfficialContactInfo = {
   tradeLicense: 'TRAD/DNCC/029182/2024',
   ecabNo: 'e-CAB/M-4921',
 };
+
+const LEGACY_BANNER_PATH = '/assets/aistudio/Bangladeshi_Marketplace_Grocery_Banner_af4d101b.png';
+const LEGACY_DEMO_ORDER_IDS = new Set(['HB-2026-92841', 'HB-2026-88124']);
+const LEGACY_DEMO_CUSTOMER_IDS = new Set(['CUST-001', 'CUST-002', 'CUST-003', 'CUST-004', 'CUST-005']);
+const LEGACY_DEMO_SELLER_IDS = new Set(['seller-01', 'seller-02', 'seller-03', 'seller-04', 'seller-05']);
+const LEGACY_DEMO_TICKET_IDS = new Set(['TCK-2026-001', 'TCK-2026-002', 'TCK-2026-003']);
+const LEGACY_DEMO_LOG_IDS = new Set(['LOG-1088', 'LOG-1089', 'LOG-1090', 'LOG-1091', 'LOG-1092']);
+const LEGACY_DEMO_RETURN_IDS = new Set(['RET-8921']);
+const LEGACY_DEMO_REVIEW_IDS = new Set(['rev-1', 'rev-2', 'rev-3', 'rev-4']);
+
+function sanitizeOfficialContact(raw: Partial<OfficialContactInfo> | undefined): OfficialContactInfo {
+  const merged = { ...DEFAULT_OFFICIAL_CONTACT, ...(raw || {}) };
+  return {
+    ...merged,
+    hotline:
+      !merged.hotline || merged.hotline === '+880 1700-123456' || merged.hotline === '01700-123456'
+        ? DEFAULT_OFFICIAL_CONTACT.hotline
+        : merged.hotline,
+    phone:
+      !merged.phone || merged.phone === '+880 1700-123456' || merged.phone === '01700-123456'
+        ? DEFAULT_OFFICIAL_CONTACT.phone
+        : merged.phone,
+  };
+}
+
+function sanitizeWebsiteSettings(raw: Partial<WebsiteSettings> | undefined): WebsiteSettings {
+  const merged = { ...INITIAL_WEBSITE_SETTINGS, ...(raw || {}) };
+  return {
+    ...merged,
+    logoUrl:
+      !merged.logoUrl || merged.logoUrl === LEGACY_BANNER_PATH
+        ? INITIAL_WEBSITE_SETTINGS.logoUrl
+        : merged.logoUrl,
+    heroBannerUrl:
+      !merged.heroBannerUrl || merged.heroBannerUrl === LEGACY_BANNER_PATH
+        ? INITIAL_WEBSITE_SETTINGS.heroBannerUrl
+        : merged.heroBannerUrl,
+    freeDeliveryEnabled:
+      raw?.freeDeliveryEnabled !== undefined
+        ? Boolean(raw.freeDeliveryEnabled)
+        : INITIAL_WEBSITE_SETTINGS.freeDeliveryEnabled,
+    orderCancellationHours:
+      typeof raw?.orderCancellationHours === 'number' && Number.isFinite(raw.orderCancellationHours)
+        ? raw.orderCancellationHours
+        : INITIAL_WEBSITE_SETTINGS.orderCancellationHours,
+  };
+}
+
+function sanitizePaymentSettings(raw: Partial<PaymentSettings> | undefined): PaymentSettings {
+  const merged = { ...INITIAL_PAYMENT_SETTINGS, ...(raw || {}) };
+  const isLegacyBkash = merged.bKashNumber === '01700-123456';
+  const isLegacyNagad = merged.nagadNumber === '01700-123456';
+  return {
+    ...merged,
+    bKashNumber: isLegacyBkash ? INITIAL_PAYMENT_SETTINGS.bKashNumber : merged.bKashNumber,
+    bKashType: isLegacyBkash ? INITIAL_PAYMENT_SETTINGS.bKashType : merged.bKashType,
+    bKashInstructions: isLegacyBkash
+      ? INITIAL_PAYMENT_SETTINGS.bKashInstructions
+      : merged.bKashInstructions,
+    nagadNumber: isLegacyNagad ? INITIAL_PAYMENT_SETTINGS.nagadNumber : merged.nagadNumber,
+    nagadType: isLegacyNagad ? INITIAL_PAYMENT_SETTINGS.nagadType : merged.nagadType,
+    nagadInstructions: isLegacyNagad
+      ? INITIAL_PAYMENT_SETTINGS.nagadInstructions
+      : merged.nagadInstructions,
+    rocketNumber: merged.rocketNumber === '01700-123456-7' ? '' : merged.rocketNumber,
+  };
+}
+
+const INITIAL_PRODUCT_BY_ID = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
+function isLegacyUnsplashDemoProduct(product: Product): boolean {
+  return (
+    INITIAL_PRODUCT_BY_ID.has(product.id) &&
+    typeof product.image === 'string' &&
+    product.image.includes('images.unsplash.com')
+  );
+}
 
 interface CartTotalsType {
   subtotal: number;
@@ -654,7 +733,19 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Admin Profile
   const [adminProfile, setAdminProfile] = useState<AdminProfile>(() => {
-    return safeStorage.getJSON('hb_admin_profile', INITIAL_ADMIN_PROFILE);
+    const saved = safeStorage.getJSON<AdminProfile>('hb_admin_profile', INITIAL_ADMIN_PROFILE);
+    return {
+      ...INITIAL_ADMIN_PROFILE,
+      ...(saved || {}),
+      phone:
+        !saved?.phone || saved.phone === '+880 1700-123456'
+          ? INITIAL_ADMIN_PROFILE.phone
+          : saved.phone,
+      avatar:
+        saved?.avatar && saved.avatar.includes('images.unsplash.com')
+          ? ''
+          : saved?.avatar || '',
+    };
   });
 
   useEffect(() => {
@@ -791,10 +882,26 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [products, setProducts] = useState<Product[]>(() => {
     const deleted = safeStorage.getJSON<string[]>('hb_deleted_product_ids', []);
     const stored = safeStorage.getJSON<StoredProduct[]>('hb_products', INITIAL_PRODUCTS);
+    const hasOnlyLegacyUnsplashDemo =
+      stored.length > 0 && stored.every((p) => isLegacyUnsplashDemoProduct(p));
+    const sourceProducts = hasOnlyLegacyUnsplashDemo ? INITIAL_PRODUCTS : stored;
+
     const byId = new Map<string, StoredProduct>();
-    for (const p of stored) {
+    for (const p of sourceProducts) {
       if (p && p.id && !deleted.includes(p.id)) {
-        byId.set(p.id, p);
+        if (isLegacyUnsplashDemoProduct(p)) {
+          const replacement = INITIAL_PRODUCT_BY_ID.get(p.id);
+          if (replacement) byId.set(p.id, replacement);
+        } else {
+          byId.set(p.id, p);
+        }
+      }
+    }
+    if (hasOnlyLegacyUnsplashDemo) {
+      for (const p of INITIAL_PRODUCTS) {
+        if (!deleted.includes(p.id) && !byId.has(p.id)) {
+          byId.set(p.id, p);
+        }
       }
     }
     // Re-apply any pending local writes that hadn't finished syncing before page reload
@@ -828,11 +935,25 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const deletedSet = new Set([...deletedIdsRef.current, ...storedDeleted]);
 
       const byId = new Map<string, StoredProduct>();
+      const upgradedLegacyIds: StoredProduct[] = [];
       for (const entry of docsList) {
         const id = entry.data.id || entry.id;
         const prod = { ...entry.data, id };
         if (!deletedSet.has(id)) {
-          byId.set(id, prod);
+          if (isLegacyUnsplashDemoProduct(prod)) {
+            const replacement = INITIAL_PRODUCT_BY_ID.get(id);
+            if (replacement) {
+              const upgraded: StoredProduct = {
+                ...replacement,
+                createdAt: prod.createdAt || new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              };
+              byId.set(id, upgraded);
+              upgradedLegacyIds.push(upgraded);
+            }
+          } else {
+            byId.set(id, prod);
+          }
           if (fromServer && !entry.hasPendingWrites) {
             const pending = pendingProductWritesRef.current.get(id);
             if (
@@ -843,6 +964,26 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
         }
+      }
+
+      if (fromServer && upgradedLegacyIds.length > 0) {
+        // Ensure additional real production grocery items (hb-prod-13, hb-prod-14) also exist if all starter items were still untouched demo records
+        if (upgradedLegacyIds.length === docsList.length) {
+          for (const extraProd of INITIAL_PRODUCTS) {
+            if (!byId.has(extraProd.id) && !deletedSet.has(extraProd.id)) {
+              const seededExtra: StoredProduct = {
+                ...extraProd,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              };
+              byId.set(extraProd.id, seededExtra);
+              upgradedLegacyIds.push(seededExtra);
+            }
+          }
+        }
+        upgradedLegacyIds.forEach((up) => {
+          setDoc(doc(db, 'products', up.id), sanitizeForFirestore(up)).catch(() => {});
+        });
       }
 
       // Preserve any optimistic writes that haven't settled on the server snapshot yet
@@ -1172,14 +1313,84 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   };
 
-  // Couriers
+  // Couriers (Real-time Firestore Sync across Admin & Customer)
   const [couriers, setCouriers] = useState<CourierService[]>(() => {
     return safeStorage.getJSON('hb_couriers', INITIAL_COURIERS);
   });
+  const couriersRef = useRef<CourierService[]>(couriers);
+  const couriersSeededRef = useRef<boolean>(safeStorage.getItem('hb_couriers_seeded') === '1');
 
   useEffect(() => {
+    couriersRef.current = couriers;
     safeStorage.setJSON('hb_couriers', couriers);
   }, [couriers]);
+
+  useEffect(() => {
+    const couriersColRef = collection(db, 'couriers');
+    const couriersMetaRef = doc(db, 'settings', 'couriers_meta');
+
+    const applyCouriers = (items: CourierService[]) => {
+      couriersRef.current = items;
+      setCouriers(items);
+      safeStorage.setJSON('hb_couriers', items);
+    };
+
+    const seedCouriersIfNeeded = async () => {
+      if (couriersSeededRef.current) return;
+      try {
+        const metaSnap = await getDocFromServer(couriersMetaRef);
+        if (metaSnap.exists() && metaSnap.data()?.seeded === true) {
+          couriersSeededRef.current = true;
+          safeStorage.setItem('hb_couriers_seeded', '1');
+          return;
+        }
+      } catch {}
+      couriersSeededRef.current = true;
+      safeStorage.setItem('hb_couriers_seeded', '1');
+      await setDoc(couriersMetaRef, { seeded: true, updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
+      await Promise.all(
+        INITIAL_COURIERS.map((cr) =>
+          setDoc(doc(db, 'couriers', cr.id), sanitizeForFirestore(cr)).catch(() => {})
+        )
+      );
+      applyCouriers(INITIAL_COURIERS);
+    };
+
+    getDocsFromServer(couriersColRef)
+      .then((snap) => {
+        if (snap.empty) {
+          void seedCouriersIfNeeded();
+          return;
+        }
+        couriersSeededRef.current = true;
+        safeStorage.setItem('hb_couriers_seeded', '1');
+        const list: CourierService[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as CourierService;
+          list.push({ ...data, id: data.id || d.id });
+        });
+        applyCouriers(list);
+      })
+      .catch(() => {});
+
+    const unsubCouriers = onSnapshot(
+      couriersColRef,
+      (snap) => {
+        if (snap.empty && !couriersSeededRef.current) return;
+        const list: CourierService[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as CourierService;
+          list.push({ ...data, id: data.id || d.id });
+        });
+        if (list.length > 0 || couriersSeededRef.current) {
+          applyCouriers(list);
+        }
+      },
+      () => {}
+    );
+
+    return () => unsubCouriers();
+  }, []);
 
   const [selectedCourierId, setSelectedCourierId] = useState<string>(() => {
     const saved = safeStorage.getItem('hb_selected_courier');
@@ -1191,35 +1402,75 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [selectedCourierId]);
 
   const updateCourier = (updated: CourierService) => {
-    setCouriers((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    setCouriers((prev) => {
+      const next = prev.map((c) => (c.id === updated.id ? updated : c));
+      couriersRef.current = next;
+      safeStorage.setJSON('hb_couriers', next);
+      return next;
+    });
+    setDoc(doc(db, 'couriers', updated.id), sanitizeForFirestore(updated), { merge: true }).catch((err) => {
+      handleFirestoreError(err, OperationType.WRITE, `couriers/${updated.id}`);
+    });
     logActivity('Courier Rate Changed', 'Couriers', `Updated ${updated.name}: Inside ৳${updated.insideDhakaRate}, Outside ৳${updated.outsideDhakaRate}`, updated.id);
     showToast(`${updated.nameBn} কনফিগারেশন আপডেট হয়েছে`);
   };
 
   const addCourier = (courier: CourierService) => {
-    setCouriers((prev) => [...prev, courier]);
+    couriersSeededRef.current = true;
+    safeStorage.setItem('hb_couriers_seeded', '1');
+    setCouriers((prev) => {
+      const next = [...prev, courier];
+      couriersRef.current = next;
+      safeStorage.setJSON('hb_couriers', next);
+      return next;
+    });
+    setDoc(doc(db, 'settings', 'couriers_meta'), { seeded: true, updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
+    setDoc(doc(db, 'couriers', courier.id), sanitizeForFirestore(courier)).catch((err) => {
+      handleFirestoreError(err, OperationType.WRITE, `couriers/${courier.id}`);
+    });
     logActivity('Courier Added', 'Couriers', `Added new courier service: ${courier.name}`, courier.id);
     showToast('নতুন কুরিয়ার সার্ভিস যুক্ত করা হয়েছে');
   };
 
   const deleteCourier = (id: string) => {
-    setCouriers((prev) => prev.filter((c) => c.id !== id));
+    couriersSeededRef.current = true;
+    safeStorage.setItem('hb_couriers_seeded', '1');
+    setCouriers((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      couriersRef.current = next;
+      safeStorage.setJSON('hb_couriers', next);
+      return next;
+    });
+    setDoc(doc(db, 'settings', 'couriers_meta'), { seeded: true, updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
+    deleteDoc(doc(db, 'couriers', id)).catch((err) => {
+      handleFirestoreError(err, OperationType.DELETE, `couriers/${id}`);
+    });
     logActivity('Courier Deleted', 'Couriers', `Removed courier service ID ${id}`, id);
     showToast('কুরিয়ার সার্ভিস অপসারিত হয়েছে');
   };
 
   const toggleCourierStatus = (id: string) => {
-    setCouriers((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, isActive: !c.isActive } : c))
-    );
-    const cr = couriers.find((c) => c.id === id);
-    logActivity('Courier Status Toggled', 'Couriers', `Toggled ${cr?.name} active status to ${!cr?.isActive}`, id);
+    const cr = couriersRef.current.find((c) => c.id === id);
+    const nextActive = !cr?.isActive;
+    setCouriers((prev) => {
+      const next = prev.map((c) => (c.id === id ? { ...c, isActive: !c.isActive } : c));
+      couriersRef.current = next;
+      safeStorage.setJSON('hb_couriers', next);
+      return next;
+    });
+    if (cr) {
+      setDoc(doc(db, 'couriers', id), sanitizeForFirestore({ ...cr, isActive: nextActive }), { merge: true }).catch((err) => {
+        handleFirestoreError(err, OperationType.WRITE, `couriers/${id}`);
+      });
+    }
+    logActivity('Courier Status Toggled', 'Couriers', `Toggled ${cr?.name} active status to ${nextActive}`, id);
     showToast(`${cr?.nameBn} স্ট্যাটাস পরিবর্তন হয়েছে`);
   };
 
   // Sellers
   const [sellers, setSellers] = useState<Seller[]>(() => {
-    return safeStorage.getJSON('hb_sellers', INITIAL_SELLERS);
+    const saved = safeStorage.getJSON<Seller[]>('hb_sellers', INITIAL_SELLERS);
+    return Array.isArray(saved) ? saved.filter((s) => !LEGACY_DEMO_SELLER_IDS.has(s.id)) : [];
   });
 
   useEffect(() => {
@@ -1244,60 +1495,137 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast('সেলার একাউন্ট সরানো হয়েছে');
   };
 
-  // Coupons
+  // Coupons (Real-time Firestore Sync via settings/coupons)
   const [coupons, setCoupons] = useState<Coupon[]>(() => {
     return safeStorage.getJSON('hb_coupons', INITIAL_COUPONS);
   });
+  const couponsRef = useRef<Coupon[]>(coupons);
 
   useEffect(() => {
+    couponsRef.current = coupons;
     safeStorage.setJSON('hb_coupons', coupons);
   }, [coupons]);
+
+  const persistCouponsToFirestore = (items: Coupon[]) => {
+    setDoc(
+      doc(db, 'settings', 'coupons'),
+      sanitizeForFirestore({ items, seeded: true, updatedAt: new Date().toISOString() })
+    ).catch((err) => {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/coupons');
+    });
+  };
+
+  useEffect(() => {
+    const couponsDocRef = doc(db, 'settings', 'coupons');
+    const unsubCoupons = onSnapshot(
+      couponsDocRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (Array.isArray(data?.items)) {
+            const list = data.items as Coupon[];
+            couponsRef.current = list;
+            setCoupons(list);
+            safeStorage.setJSON('hb_coupons', list);
+          }
+        } else {
+          persistCouponsToFirestore(couponsRef.current);
+        }
+      },
+      () => {}
+    );
+    return () => unsubCoupons();
+  }, []);
 
   const [activeCoupon, setActiveCoupon] = useState<Coupon | null>(null);
 
   const applyCoupon = (code: string): boolean => {
     const cleanCode = code.trim().toUpperCase();
-    const found = coupons.find((c) => c.code.toUpperCase() === cleanCode && c.isActive);
+    const found = couponsRef.current.find((c) => c.code.toUpperCase() === cleanCode && c.isActive);
     if (!found) {
-      showToast('অকার্যকর কুপন কোড (Invalid coupon)');
+      showToast(language === 'bn' ? 'অকার্যকর কুপন কোড (Invalid coupon)' : 'Invalid coupon code');
       return false;
     }
     const now = new Date();
     if (found.expiryDate && new Date(found.expiryDate) < now) {
-      showToast('কুপনের মেয়াদ শেষ হয়ে গেছে (Coupon expired)');
+      showToast(language === 'bn' ? 'কুপনের মেয়াদ শেষ হয়ে গেছে (Coupon expired)' : 'Coupon has expired');
+      return false;
+    }
+    if (found.usageLimit > 0 && found.usedCount >= found.usageLimit) {
+      showToast(language === 'bn' ? 'এই কুপনের ব্যবহারের সীমা শেষ হয়েছে' : 'Coupon usage limit reached');
+      return false;
+    }
+    const currentSubtotal = cart.reduce((acc, item) => {
+      const priceCalc = calculateEffectivePrice(
+        item.product.regularPrice,
+        item.product.discountPercentage,
+        item.product.discountStartDate,
+        item.product.discountEndDate
+      );
+      return acc + priceCalc.effectivePrice * item.quantity;
+    }, 0);
+    if (found.minOrderValue > 0 && currentSubtotal < found.minOrderValue) {
+      showToast(
+        language === 'bn'
+          ? `এই কুপন ব্যবহারের জন্য ন্যূনতম ${formatCurrency(found.minOrderValue, language)} টাকার অর্ডার প্রয়োজন`
+          : `Minimum order of ${formatCurrency(found.minOrderValue, language)} required for this coupon`
+      );
       return false;
     }
     setActiveCoupon(found);
-    showToast(`কুপন কোড ${found.code} সফলভাবে প্রয়োগ করা হয়েছে!`);
+    showToast(
+      language === 'bn'
+        ? `কুপন কোড ${found.code} সফলভাবে প্রয়োগ করা হয়েছে!`
+        : `Coupon ${found.code} applied successfully!`
+    );
     return true;
   };
 
   const removeCoupon = () => {
     setActiveCoupon(null);
-    showToast('কুপন বাতিল করা হয়েছে');
+    showToast(language === 'bn' ? 'কুপন বাতিল করা হয়েছে' : 'Coupon removed');
   };
 
   const addCoupon = (coupon: Coupon) => {
-    setCoupons((prev) => [coupon, ...prev]);
+    setCoupons((prev) => {
+      const next = [coupon, ...prev];
+      couponsRef.current = next;
+      safeStorage.setJSON('hb_coupons', next);
+      persistCouponsToFirestore(next);
+      return next;
+    });
     logActivity('Coupon Created', 'Coupons', `Created coupon ${coupon.code} (${coupon.discountValue}${coupon.discountType === 'percentage' ? '%' : '৳'})`, coupon.id);
     showToast('নতুন কুপন সফলভাবে যোগ হয়েছে');
   };
 
   const updateCoupon = (updated: Coupon) => {
-    setCoupons((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    setCoupons((prev) => {
+      const next = prev.map((c) => (c.id === updated.id ? updated : c));
+      couponsRef.current = next;
+      safeStorage.setJSON('hb_coupons', next);
+      persistCouponsToFirestore(next);
+      return next;
+    });
     logActivity('Coupon Updated', 'Coupons', `Updated coupon ${updated.code}`, updated.id);
     showToast('কুপন হালনাগাদ হয়েছে');
   };
 
   const deleteCoupon = (id: string) => {
-    setCoupons((prev) => prev.filter((c) => c.id !== id));
+    setCoupons((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      couponsRef.current = next;
+      safeStorage.setJSON('hb_coupons', next);
+      persistCouponsToFirestore(next);
+      return next;
+    });
     logActivity('Coupon Deleted', 'Coupons', `Deleted coupon ID ${id}`, id);
     showToast('কুপন অপসারিত হয়েছে');
   };
 
-  // Support Tickets
+  // Support Tickets (Real-time Firestore Sync via settings/support_tickets)
   const [tickets, setTickets] = useState<SupportTicket[]>(() => {
-    return safeStorage.getJSON('hb_tickets', INITIAL_SUPPORT_TICKETS);
+    const saved = safeStorage.getJSON<SupportTicket[]>('hb_tickets', INITIAL_SUPPORT_TICKETS);
+    return Array.isArray(saved) ? saved.filter((t) => !LEGACY_DEMO_TICKET_IDS.has(t.id)) : [];
   });
   const ticketsRef = useRef<SupportTicket[]>(tickets);
 
@@ -1305,6 +1633,39 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ticketsRef.current = tickets;
     safeStorage.setJSON('hb_tickets', tickets);
   }, [tickets]);
+
+  const persistTicketsToFirestore = (items: SupportTicket[]) => {
+    setDoc(
+      doc(db, 'settings', 'support_tickets'),
+      sanitizeForFirestore({ items: items.slice(0, 200), updatedAt: new Date().toISOString() })
+    ).catch((err) => {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/support_tickets');
+    });
+  };
+
+  useEffect(() => {
+    const ticketsDocRef = doc(db, 'settings', 'support_tickets');
+    const unsubTickets = onSnapshot(
+      ticketsDocRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (Array.isArray(data?.items)) {
+            const cleaned = (data.items as SupportTicket[]).filter(
+              (t) => !LEGACY_DEMO_TICKET_IDS.has(t.id)
+            );
+            ticketsRef.current = cleaned;
+            setTickets(cleaned);
+            safeStorage.setJSON('hb_tickets', cleaned);
+          }
+        } else if (ticketsRef.current.length > 0) {
+          persistTicketsToFirestore(ticketsRef.current);
+        }
+      },
+      () => {}
+    );
+    return () => unsubTickets();
+  }, []);
 
   const createTicket = (ticketData: Omit<SupportTicket, 'id' | 'createdAt' | 'updatedAt' | 'replies'>) => {
     const newId = `TCK-${Date.now().toString().slice(-4)}`;
@@ -1330,7 +1691,13 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
       ],
     };
-    setTickets((prev) => [newTicket, ...prev]);
+    setTickets((prev) => {
+      const next = [newTicket, ...prev];
+      ticketsRef.current = next;
+      safeStorage.setJSON('hb_tickets', next);
+      persistTicketsToFirestore(next);
+      return next;
+    });
     logActivity('Support Ticket Created', 'Support', `New ticket from ${ticketData.customerName}: ${ticketData.subject}`, newId);
     showToast('আপনার সাপোর্ট আবেদন গৃহীত হয়েছে');
     return newTicket;
@@ -1344,8 +1711,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       hour: '2-digit',
       minute: '2-digit',
     });
-    setTickets((prev) =>
-      prev.map((t) => {
+    setTickets((prev) => {
+      const next = prev.map((t) => {
         if (t.id !== ticketId) return t;
         const newReply = {
           id: `rep-${Date.now()}`,
@@ -1357,39 +1724,57 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           ...t,
           updatedAt: nowStr,
-          status: sender === 'admin' ? 'In Progress' : t.status,
+          status: sender === 'admin' ? ('In Progress' as const) : t.status,
           replies: [...t.replies, newReply],
         };
-      })
-    );
+      });
+      ticketsRef.current = next;
+      safeStorage.setJSON('hb_tickets', next);
+      persistTicketsToFirestore(next);
+      return next;
+    });
     logActivity('Ticket Reply Sent', 'Support', `Reply sent for ticket ${ticketId}`, ticketId);
     showToast('বার্তা সফলভাবে পাঠানো হয়েছে');
   };
 
   const updateTicketStatus = (ticketId: string, status: SupportTicket['status']) => {
-    setTickets((prev) =>
-      prev.map((t) => (t.id === ticketId ? { ...t, status, updatedAt: 'Just now' } : t))
-    );
+    setTickets((prev) => {
+      const next = prev.map((t) => (t.id === ticketId ? { ...t, status, updatedAt: 'Just now' } : t));
+      ticketsRef.current = next;
+      safeStorage.setJSON('hb_tickets', next);
+      persistTicketsToFirestore(next);
+      return next;
+    });
     logActivity('Ticket Status Updated', 'Support', `Ticket ${ticketId} status set to ${status}`, ticketId);
     showToast(`টিকিট স্ট্যাটাস হালনাগাদ: ${status}`);
   };
 
   const deleteTicketReply = (ticketId: string, replyId: string) => {
-    setTickets((prev) =>
-      prev.map((t) => {
+    setTickets((prev) => {
+      const next = prev.map((t) => {
         if (t.id !== ticketId) return t;
         return {
           ...t,
           replies: t.replies.filter((r) => r.id !== replyId),
         };
-      })
-    );
+      });
+      ticketsRef.current = next;
+      safeStorage.setJSON('hb_tickets', next);
+      persistTicketsToFirestore(next);
+      return next;
+    });
     logActivity('Ticket Reply Deleted', 'Support', `Deleted reply ${replyId} from ticket ${ticketId}`, ticketId);
     showToast('রিপ্লাই সফলভাবে মুছে ফেলা হয়েছে');
   };
 
   const deleteTicket = (ticketId: string) => {
-    setTickets((prev) => prev.filter((t) => t.id !== ticketId));
+    setTickets((prev) => {
+      const next = prev.filter((t) => t.id !== ticketId);
+      ticketsRef.current = next;
+      safeStorage.setJSON('hb_tickets', next);
+      persistTicketsToFirestore(next);
+      return next;
+    });
     logActivity('Ticket Deleted', 'Support', `Deleted ticket ${ticketId}`, ticketId);
     showToast('সাপোর্ট টিকেট সফলভাবে মোছা হয়েছে');
   };
@@ -1397,7 +1782,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Activity Logs
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(() => {
-    return safeStorage.getJSON('hb_activity_logs', INITIAL_ACTIVITY_LOGS);
+    const saved = safeStorage.getJSON<ActivityLog[]>('hb_activity_logs', INITIAL_ACTIVITY_LOGS);
+    return Array.isArray(saved) ? saved.filter((l) => !LEGACY_DEMO_LOG_IDS.has(l.id)) : [];
   });
   const activityLogsRef = useRef<ActivityLog[]>(activityLogs);
 
@@ -1416,21 +1802,22 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     const newLog: ActivityLog = {
       id: `LOG-${Math.floor(1000 + Math.random() * 9000)}`,
-      adminName: adminProfile?.name || 'Tanzil Ahammed',
+      adminName: adminProfile?.name || 'Haatbazar Admin',
       adminRole: adminProfile?.role || 'Super Admin',
       action,
       module,
       recordId,
       details,
       timestamp: nowStr,
-      ipAddress: '103.114.98.24',
+      ipAddress: 'Web Client',
     };
     setActivityLogs((prev) => [newLog, ...prev.slice(0, 199)]);
   };
 
   // Payment Settings
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(() => {
-    return safeStorage.getJSON('hb_payment_settings', INITIAL_PAYMENT_SETTINGS);
+    const saved = safeStorage.getJSON<Partial<PaymentSettings>>('hb_payment_settings', INITIAL_PAYMENT_SETTINGS);
+    return sanitizePaymentSettings(saved);
   });
 
   useEffect(() => {
@@ -1456,18 +1843,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Website Settings
   const [websiteSettings, setWebsiteSettings] = useState<WebsiteSettings>(() => {
     const saved = safeStorage.getJSON<Partial<WebsiteSettings>>('hb_website_settings', {});
-    return {
-      ...INITIAL_WEBSITE_SETTINGS,
-      ...(saved || {}),
-      freeDeliveryEnabled:
-        saved?.freeDeliveryEnabled !== undefined
-          ? Boolean(saved.freeDeliveryEnabled)
-          : INITIAL_WEBSITE_SETTINGS.freeDeliveryEnabled,
-      orderCancellationHours:
-        typeof saved?.orderCancellationHours === 'number' && Number.isFinite(saved.orderCancellationHours)
-          ? saved.orderCancellationHours
-          : INITIAL_WEBSITE_SETTINGS.orderCancellationHours,
-    };
+    return sanitizeWebsiteSettings(saved);
   });
 
   useEffect(() => {
@@ -1503,7 +1879,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Official Contact Info
   const [officialContact, setOfficialContact] = useState<OfficialContactInfo>(() => {
-    return safeStorage.getJSON('hb_official_contact', DEFAULT_OFFICIAL_CONTACT);
+    const saved = safeStorage.getJSON<Partial<OfficialContactInfo>>('hb_official_contact', DEFAULT_OFFICIAL_CONTACT);
+    return sanitizeOfficialContact(saved);
   });
 
   useEffect(() => {
@@ -1554,7 +1931,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 ...(data.officeAddress ? { officeAddress: data.officeAddress } : {}),
               };
               setOfficialContact((prev) => {
-                const updated = { ...prev, ...incomingContact };
+                const updated = sanitizeOfficialContact({ ...prev, ...incomingContact });
                 safeStorage.setJSON('hb_official_contact', updated);
                 return updated;
               });
@@ -1580,7 +1957,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 ...(data.footerNotice ? { footerNotice: data.footerNotice } : {}),
               };
               setWebsiteSettings((prev) => {
-                const updated = { ...INITIAL_WEBSITE_SETTINGS, ...prev, ...incomingSettings };
+                const updated = sanitizeWebsiteSettings({ ...prev, ...incomingSettings });
                 safeStorage.setJSON('hb_website_settings', updated);
                 return updated;
               });
@@ -1589,7 +1966,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // Synchronize Payment settings
             if (data.paymentSettings) {
               setPaymentSettings((prev) => {
-                const updated = { ...prev, ...data.paymentSettings };
+                const updated = sanitizePaymentSettings({ ...prev, ...data.paymentSettings });
                 safeStorage.setJSON('hb_payment_settings', updated);
                 return updated;
               });
@@ -1651,7 +2028,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       'hb_customers_list',
       INITIAL_CUSTOMERS_LIST
     );
-    return stored.filter((c) => !c.id || !deleted.includes(c.id));
+    return stored.filter(
+      (c) => (!c.id || (!deleted.includes(c.id) && !LEGACY_DEMO_CUSTOMER_IDS.has(c.id)))
+    );
   });
   const customersListRef = useRef<StoredCustomerInfo[]>(customersList);
   useEffect(() => {
@@ -2272,6 +2651,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ticketsRef.current = remainingTickets;
       setTickets(remainingTickets);
       safeStorage.setJSON('hb_tickets', remainingTickets);
+      persistTicketsToFirestore(remainingTickets);
     }
 
     const myReturnIds = activeMatchesTarget
@@ -2291,6 +2671,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       returnsRef.current = remainingReturns;
       setReturns(remainingReturns);
       safeStorage.setJSON('hb_returns', remainingReturns);
+      persistReturnsToFirestore(remainingReturns);
     }
 
     const myReviewIds = activeMatchesTarget
@@ -2309,6 +2690,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       reviewsRef.current = remainingReviews;
       setReviews(remainingReviews);
       safeStorage.setJSON('hb_reviews', remainingReviews);
+      persistReviewsToFirestore(remainingReviews);
     }
 
     // 5. Purge personal traces from Admin Activity Logs
@@ -2448,7 +2830,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .getJSON<string[]>('hb_deleted_order_ids', [])
       .filter((id) => INITIAL_ORDER_IDS.current.has(id));
     const stored = safeStorage.getJSON<Order[]>('hb_orders', INITIAL_ORDERS);
-    return Array.isArray(stored) ? stored.filter((o) => !deleted.includes(o.id)) : [];
+    return Array.isArray(stored)
+      ? stored.filter((o) => !deleted.includes(o.id) && !LEGACY_DEMO_ORDER_IDS.has(o.id))
+      : [];
   });
   const ordersRef = useRef<Order[]>(orders);
 
@@ -2540,9 +2924,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Customer state is initialized above alongside customersList for real-time sync
 
-  // Returns
+  // Returns (Real-time Firestore Sync via settings/returns)
   const [returns, setReturns] = useState<ReturnRequest[]>(() => {
-    return safeStorage.getJSON('hb_returns', INITIAL_RETURNS);
+    const saved = safeStorage.getJSON<ReturnRequest[]>('hb_returns', INITIAL_RETURNS);
+    return Array.isArray(saved) ? saved.filter((r) => !LEGACY_DEMO_RETURN_IDS.has(r.id)) : [];
   });
   const returnsRef = useRef<ReturnRequest[]>(returns);
 
@@ -2551,17 +2936,57 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     safeStorage.setJSON('hb_returns', returns);
   }, [returns]);
 
-  const updateReturnStatus = (returnId: string, status: ReturnRequest['status'], comments?: string) => {
-    setReturns((prev) =>
-      prev.map((r) => (r.id === returnId ? { ...r, status, comments: comments || r.comments } : r))
+  const persistReturnsToFirestore = (items: ReturnRequest[]) => {
+    setDoc(
+      doc(db, 'settings', 'returns'),
+      sanitizeForFirestore({ items: items.slice(0, 200), updatedAt: new Date().toISOString() })
+    ).catch((err) => {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/returns');
+    });
+  };
+
+  useEffect(() => {
+    const returnsDocRef = doc(db, 'settings', 'returns');
+    const unsubReturns = onSnapshot(
+      returnsDocRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (Array.isArray(data?.items)) {
+            const cleaned = (data.items as ReturnRequest[]).filter(
+              (r) => !LEGACY_DEMO_RETURN_IDS.has(r.id)
+            );
+            returnsRef.current = cleaned;
+            setReturns(cleaned);
+            safeStorage.setJSON('hb_returns', cleaned);
+          }
+        } else if (returnsRef.current.length > 0) {
+          persistReturnsToFirestore(returnsRef.current);
+        }
+      },
+      () => {}
     );
+    return () => unsubReturns();
+  }, []);
+
+  const updateReturnStatus = (returnId: string, status: ReturnRequest['status'], comments?: string) => {
+    setReturns((prev) => {
+      const next = prev.map((r) =>
+        r.id === returnId ? { ...r, status, comments: comments || r.comments } : r
+      );
+      returnsRef.current = next;
+      safeStorage.setJSON('hb_returns', next);
+      persistReturnsToFirestore(next);
+      return next;
+    });
     logActivity('Return Request Updated', 'Orders', `Return request ${returnId} marked as ${status}`, returnId);
     showToast(`রিটার্ন আবেদন স্ট্যাটাস: ${status}`);
   };
 
-  // Reviews
+  // Reviews (Real-time Firestore Sync via settings/reviews)
   const [reviews, setReviews] = useState<ProductReview[]>(() => {
-    return safeStorage.getJSON('hb_reviews', INITIAL_REVIEWS);
+    const saved = safeStorage.getJSON<ProductReview[]>('hb_reviews', INITIAL_REVIEWS);
+    return Array.isArray(saved) ? saved.filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(r.id)) : [];
   });
   const reviewsRef = useRef<ProductReview[]>(reviews);
 
@@ -2570,10 +2995,45 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     safeStorage.setJSON('hb_reviews', reviews);
   }, [reviews]);
 
+  const persistReviewsToFirestore = (items: ProductReview[]) => {
+    setDoc(
+      doc(db, 'settings', 'reviews'),
+      sanitizeForFirestore({ items: items.slice(0, 300), updatedAt: new Date().toISOString() })
+    ).catch((err) => {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/reviews');
+    });
+  };
+
+  useEffect(() => {
+    const reviewsDocRef = doc(db, 'settings', 'reviews');
+    const unsubReviews = onSnapshot(
+      reviewsDocRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (Array.isArray(data?.items)) {
+            const cleaned = (data.items as ProductReview[]).filter(
+              (r) => !LEGACY_DEMO_REVIEW_IDS.has(r.id)
+            );
+            reviewsRef.current = cleaned;
+            setReviews(cleaned);
+            safeStorage.setJSON('hb_reviews', cleaned);
+          }
+        } else if (reviewsRef.current.length > 0) {
+          persistReviewsToFirestore(reviewsRef.current);
+        }
+      },
+      () => {}
+    );
+    return () => unsubReviews();
+  }, []);
+
   purgeProductDependenciesRef.current = (productId: string, names: string[]) => {
     setReviews((prev) => {
       const next = purgeProductReviews(prev, productId);
+      reviewsRef.current = next;
       safeStorage.setJSON('hb_reviews', next);
+      persistReviewsToFirestore(next);
       return next;
     });
     setActivityLogs((prev) => {
@@ -2584,9 +3044,15 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateReviewStatus = (reviewId: string, status: 'Approved' | 'Pending' | 'Hidden', reply?: string) => {
-    setReviews((prev) =>
-      prev.map((r) => (r.id === reviewId ? { ...r, status, adminReply: reply || r.adminReply } : r))
-    );
+    setReviews((prev) => {
+      const next = prev.map((r) =>
+        r.id === reviewId ? { ...r, status, adminReply: reply !== undefined ? reply : r.adminReply } : r
+      );
+      reviewsRef.current = next;
+      safeStorage.setJSON('hb_reviews', next);
+      persistReviewsToFirestore(next);
+      return next;
+    });
     logActivity('Review Moderated', 'Reviews', `Review ${reviewId} set to ${status}`, reviewId);
     showToast('রিভিউ স্ট্যাটাস হালনাগাদ হয়েছে');
   };
@@ -2624,19 +3090,42 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Cart operations
+  // Cart operations with real-time stock and expiry guard
   const addToCart = (product: Product, quantity = 1) => {
+    if (product.stock <= 0 || isProductExpired(product.expiryDate)) {
+      showToast(
+        language === 'bn'
+          ? 'দুঃখিত, পণ্যটির স্টক বর্তমানে শেষ বা মেয়াদোত্তীর্ণ'
+          : 'Sorry, this product is currently out of stock or expired'
+      );
+      return;
+    }
+
+    const existing = cart.find((item) => item.productId === product.id);
+    const currentQty = existing?.quantity || 0;
+    const targetQty = Math.min(product.stock, currentQty + quantity);
+
+    if (currentQty >= product.stock) {
+      showToast(
+        language === 'bn'
+          ? `সর্বোচ্চ ${formatLocalizedNumber(product.stock, language)} টি স্টকে উপলব্ধ`
+          : `Maximum ${formatLocalizedNumber(product.stock, language)} available in stock`
+      );
+      return;
+    }
+
     setCart((prev) => {
-      const existing = prev.find((item) => item.productId === product.id);
-      if (existing) {
+      const found = prev.find((item) => item.productId === product.id);
+      if (found) {
         return prev.map((item) =>
           item.productId === product.id
-            ? { ...item, quantity: item.quantity + quantity }
+            ? { ...item, quantity: targetQty, product }
             : item
         );
       }
-      return [...prev, { productId: product.id, quantity, product }];
+      return [...prev, { productId: product.id, quantity: targetQty, product }];
     });
+
     showToast(language === 'bn' ? `${product.nameBn} কার্টে যোগ করা হয়েছে` : `${product.name} added to cart`);
   };
 
@@ -2648,6 +3137,19 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateCartQuantity = (productId: string, quantity: number) => {
     if (quantity <= 0) {
       removeFromCart(productId);
+      return;
+    }
+    const liveProduct = products.find((p) => p.id === productId);
+    const maxStock = liveProduct?.stock;
+    if (typeof maxStock === 'number' && maxStock > 0 && quantity > maxStock) {
+      showToast(
+        language === 'bn'
+          ? `সর্বোচ্চ ${formatLocalizedNumber(maxStock, language)} টি স্টকে উপলব্ধ`
+          : `Maximum ${formatLocalizedNumber(maxStock, language)} available in stock`
+      );
+      setCart((prev) =>
+        prev.map((item) => (item.productId === productId ? { ...item, quantity: maxStock } : item))
+      );
       return;
     }
     setCart((prev) =>
@@ -2898,7 +3400,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       minute: '2-digit',
     });
 
-    const activeCourier = couriers.find((c) => c.id === selectedCourierId);
+    const activeCourier = couriersRef.current.find(
+      (c) => c.id === (orderData.assignedCourierId || selectedCourierId)
+    );
 
     const newOrder: Order = {
       ...orderData,
@@ -2906,8 +3410,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       date: nowStr,
       createdAt: nowIso,
       status: 'Pending',
-      assignedCourierId: activeCourier?.id || 'redx',
-      assignedCourierName: activeCourier?.nameBn || 'রেডএক্স ডেলিভারি',
+      assignedCourierId: orderData.assignedCourierId || activeCourier?.id || 'redx',
+      assignedCourierName: orderData.assignedCourierName || activeCourier?.nameBn || 'রেডএক্স ডেলিভারি',
       courierTrackingCode: `HB-${Math.floor(100000 + Math.random() * 900000)}`,
       trackingHistory: [
         {
@@ -2942,7 +3446,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
           stage: 'Shipped',
           stageBn: 'শিপমেন্ট সম্পন্ন',
           timestamp: 'অপেক্ষমাণ',
-          note: `${activeCourier?.nameBn || 'কুরিয়ারে'} হস্তান্তর করা হয়েছে`,
+          note: `${orderData.assignedCourierName || activeCourier?.nameBn || 'কুরিয়ারে'} হস্তান্তর করা হয়েছে`,
           completed: false,
         },
         {
@@ -2964,6 +3468,51 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setOrders((prev) => [newOrder, ...prev]);
     safeStorage.setJSON('hb_orders', [newOrder, ...orders]);
+
+    // Decrement purchased inventory stock and persist to Firestore
+    if (orderData.items.length > 0) {
+      const qtyByProductId = new Map<string, number>();
+      orderData.items.forEach((it) => {
+        qtyByProductId.set(it.productId, (qtyByProductId.get(it.productId) || 0) + it.quantity);
+      });
+      setProducts((prev) => {
+        const nextProducts = prev.map((prod) => {
+          const orderedQty = qtyByProductId.get(prod.id);
+          if (!orderedQty) return prod;
+          const nextStock = Math.max(0, (prod.stock || 0) - orderedQty);
+          const updatedProd: StoredProduct = {
+            ...prod,
+            stock: nextStock,
+            updatedAt: nowIso,
+          };
+          pendingProductWritesRef.current.set(prod.id, updatedProd);
+          setDoc(doc(db, 'products', prod.id), sanitizeForFirestore({ stock: nextStock, updatedAt: nowIso }), { merge: true })
+            .then(() => {
+              pendingProductWritesRef.current.delete(prod.id);
+              syncPendingWritesToStorage();
+            })
+            .catch(() => {});
+          return updatedProd;
+        });
+        persistProductsCache(nextProducts);
+        return nextProducts;
+      });
+    }
+
+    // Increment usedCount if a coupon was applied
+    if (activeCoupon) {
+      const appliedId = activeCoupon.id;
+      setCoupons((prev) => {
+        const next = prev.map((c) =>
+          c.id === appliedId ? { ...c, usedCount: (c.usedCount || 0) + 1 } : c
+        );
+        couponsRef.current = next;
+        safeStorage.setJSON('hb_coupons', next);
+        persistCouponsToFirestore(next);
+        return next;
+      });
+      setActiveCoupon(null);
+    }
 
     // Automatically update customer profile & directory with details entered during order
     if (orderData.customer) {
@@ -3297,7 +3846,13 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       status: 'Pending Review',
       customerId: isRealCustomerId(customerRef.current.id) ? customerRef.current.id : undefined,
     };
-    setReturns((prev) => [newReq, ...prev]);
+    setReturns((prev) => {
+      const next = [newReq, ...prev];
+      returnsRef.current = next;
+      safeStorage.setJSON('hb_returns', next);
+      persistReturnsToFirestore(next);
+      return next;
+    });
     const myRetIds = safeStorage.getJSON<string[]>('hb_my_return_ids', []);
     safeStorage.setJSON('hb_my_return_ids', [...myRetIds, returnId]);
     logActivity('Return Requested', 'Returns', `Return requested for order ${data.orderId} (৳${data.amount})`, returnId);
@@ -3307,6 +3862,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Reviews
   const submitReview = (productId: string, rating: number, comment: string, reviewerName: string) => {
     const revId = `rev-${Date.now()}`;
+    const hasDeliveredPurchase = ordersRef.current.some(
+      (o) => o.status === 'Delivered' && o.items.some((i) => i.productId === productId)
+    );
     const newReview: ProductReview = {
       id: revId,
       productId,
@@ -3314,11 +3872,46 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
       rating,
       date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
       comment,
-      isVerifiedPurchase: true,
+      isVerifiedPurchase: hasDeliveredPurchase,
       status: 'Approved',
       customerId: isRealCustomerId(customerRef.current.id) ? customerRef.current.id : undefined,
     };
-    setReviews((prev) => [newReview, ...prev]);
+    setReviews((prev) => {
+      const next = [newReview, ...prev];
+      reviewsRef.current = next;
+      safeStorage.setJSON('hb_reviews', next);
+      persistReviewsToFirestore(next);
+      return next;
+    });
+
+    // Update product rating & reviewCount cleanly
+    const nowIso = new Date().toISOString();
+    setProducts((prev) => {
+      const next = prev.map((prod) => {
+        if (prod.id !== productId) return prod;
+        const oldCount = Math.max(0, prod.reviewCount || 0);
+        const oldAvg = prod.rating || 5;
+        const nextCount = oldCount + 1;
+        const nextAvg = Math.round(((oldAvg * oldCount + rating) / nextCount) * 10) / 10;
+        const updatedProd: StoredProduct = {
+          ...prod,
+          rating: nextAvg,
+          reviewCount: nextCount,
+          updatedAt: nowIso,
+        };
+        pendingProductWritesRef.current.set(prod.id, updatedProd);
+        setDoc(doc(db, 'products', prod.id), sanitizeForFirestore({ rating: nextAvg, reviewCount: nextCount, updatedAt: nowIso }), { merge: true })
+          .then(() => {
+            pendingProductWritesRef.current.delete(prod.id);
+            syncPendingWritesToStorage();
+          })
+          .catch(() => {});
+        return updatedProd;
+      });
+      persistProductsCache(next);
+      return next;
+    });
+
     const myRevIds = safeStorage.getJSON<string[]>('hb_my_review_ids', []);
     safeStorage.setJSON('hb_my_review_ids', [...myRevIds, revId]);
     showToast(language === 'bn' ? 'রিভিউ প্রদানের জন্য ধন্যবাদ!' : 'Thank you for your verified review!');
@@ -3334,15 +3927,29 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast(language === 'bn' ? 'সকল নোটিফিকেশন পড়া হিসেবে চিহ্নিত' : 'All notifications marked as read');
   };
 
-  // Dynamic Pull-to-Refresh: forces fresh server fetch for catalog, settings, and orders
+  // Dynamic Pull-to-Refresh: forces fresh server fetch for catalog, settings, orders, couriers, coupons, reviews, returns, and support
   const refreshStoreData = async () => {
     if (isRefreshingStore) return;
     setIsRefreshingStore(true);
     try {
-      const [productsResult, settingsResult, ordersResult] = await Promise.allSettled([
+      const [
+        productsResult,
+        settingsResult,
+        ordersResult,
+        couriersResult,
+        couponsResult,
+        returnsResult,
+        reviewsResult,
+        ticketsResult,
+      ] = await Promise.allSettled([
         getDocsFromServer(collection(db, 'products')),
         getDocFromServer(doc(db, 'settings', 'general')),
         getDocsFromServer(collection(db, 'orders')),
+        getDocsFromServer(collection(db, 'couriers')),
+        getDocFromServer(doc(db, 'settings', 'coupons')),
+        getDocFromServer(doc(db, 'settings', 'returns')),
+        getDocFromServer(doc(db, 'settings', 'reviews')),
+        getDocFromServer(doc(db, 'settings', 'support_tickets')),
       ]);
 
       if (productsResult.status === 'fulfilled') {
@@ -3382,7 +3989,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const data = settingsResult.value.data();
         if (data?.officialContact || data?.hotline) {
           setOfficialContact((prev) => {
-            const updated = {
+            const updated = sanitizeOfficialContact({
               ...prev,
               ...(data.officialContact || {}),
               ...(data.hotline ? { hotline: data.hotline } : {}),
@@ -3391,15 +3998,14 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
               ...(data.gmail ? { gmail: data.gmail } : {}),
               ...(data.supportHours ? { supportHours: data.supportHours } : {}),
               ...(data.officeAddress ? { officeAddress: data.officeAddress } : {}),
-            };
+            });
             safeStorage.setJSON('hb_official_contact', updated);
             return updated;
           });
         }
         if (data?.websiteSettings || data?.heroBannerUrl || data?.freeDeliveryEnabled !== undefined) {
           setWebsiteSettings((prev) => {
-            const updated = {
-              ...INITIAL_WEBSITE_SETTINGS,
+            const updated = sanitizeWebsiteSettings({
               ...prev,
               ...(data.websiteSettings || {}),
               ...(data.logoUrl ? { logoUrl: data.logoUrl } : {}),
@@ -3410,14 +4016,14 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
               ...(data.freeDeliveryThreshold !== undefined ? { freeDeliveryThreshold: data.freeDeliveryThreshold } : {}),
               ...(data.orderCancellationHours !== undefined ? { orderCancellationHours: data.orderCancellationHours } : {}),
               ...(data.footerNotice ? { footerNotice: data.footerNotice } : {}),
-            };
+            });
             safeStorage.setJSON('hb_website_settings', updated);
             return updated;
           });
         }
         if (data?.paymentSettings) {
           setPaymentSettings((prev) => {
-            const updated = { ...prev, ...data.paymentSettings };
+            const updated = sanitizePaymentSettings({ ...prev, ...data.paymentSettings });
             safeStorage.setJSON('hb_payment_settings', updated);
             return updated;
           });
@@ -3451,6 +4057,56 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ordersRef.current = nextOrders;
           setOrders(nextOrders);
           safeStorage.setJSON('hb_orders', nextOrders);
+        }
+      }
+
+      if (couriersResult.status === 'fulfilled' && !couriersResult.value.empty) {
+        const list: CourierService[] = [];
+        couriersResult.value.forEach((d) => {
+          const data = d.data() as CourierService;
+          list.push({ ...data, id: data.id || d.id });
+        });
+        couriersRef.current = list;
+        setCouriers(list);
+        safeStorage.setJSON('hb_couriers', list);
+      }
+
+      if (couponsResult.status === 'fulfilled' && couponsResult.value.exists()) {
+        const items = couponsResult.value.data()?.items;
+        if (Array.isArray(items)) {
+          couponsRef.current = items;
+          setCoupons(items);
+          safeStorage.setJSON('hb_coupons', items);
+        }
+      }
+
+      if (returnsResult.status === 'fulfilled' && returnsResult.value.exists()) {
+        const items = returnsResult.value.data()?.items;
+        if (Array.isArray(items)) {
+          const cleaned = (items as ReturnRequest[]).filter((r) => !LEGACY_DEMO_RETURN_IDS.has(r.id));
+          returnsRef.current = cleaned;
+          setReturns(cleaned);
+          safeStorage.setJSON('hb_returns', cleaned);
+        }
+      }
+
+      if (reviewsResult.status === 'fulfilled' && reviewsResult.value.exists()) {
+        const items = reviewsResult.value.data()?.items;
+        if (Array.isArray(items)) {
+          const cleaned = (items as ProductReview[]).filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(r.id));
+          reviewsRef.current = cleaned;
+          setReviews(cleaned);
+          safeStorage.setJSON('hb_reviews', cleaned);
+        }
+      }
+
+      if (ticketsResult.status === 'fulfilled' && ticketsResult.value.exists()) {
+        const items = ticketsResult.value.data()?.items;
+        if (Array.isArray(items)) {
+          const cleaned = (items as SupportTicket[]).filter((t) => !LEGACY_DEMO_TICKET_IDS.has(t.id));
+          ticketsRef.current = cleaned;
+          setTickets(cleaned);
+          safeStorage.setJSON('hb_tickets', cleaned);
         }
       }
     } finally {

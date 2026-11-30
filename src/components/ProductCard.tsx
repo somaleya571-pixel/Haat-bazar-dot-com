@@ -33,7 +33,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   };
 
   return (
-    <div className="group bg-white rounded-2xl border border-gray-200/90 hover:border-[#007A3D]/50 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col overflow-hidden relative">
+    <div className="group bg-white dark:bg-[#141f17] rounded-2xl border border-gray-200/90 dark:border-[#27392c] hover:border-[#007A3D]/60 dark:hover:border-emerald-500/60 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col overflow-hidden relative">
       {/* Discount Badge */}
       {priceInfo.isDiscountActive && priceInfo.discountPercentage > 0 && (
         <span className="absolute top-2.5 left-2.5 z-10 bg-[#e11d48] text-white text-[11px] font-extrabold tabular-nums px-2 py-0.5 rounded-md shadow-xs">
@@ -49,8 +49,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         }}
         className={`absolute top-2.5 right-2.5 z-10 p-1.5 rounded-full backdrop-blur-xs transition-colors shadow-xs cursor-pointer ${
           inSavedItems
-            ? 'bg-rose-50 text-rose-600 border border-rose-200'
-            : 'bg-white/90 text-gray-500 hover:text-rose-500 hover:bg-white'
+            ? 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800'
+            : 'bg-white/90 dark:bg-[#1a271e]/90 text-gray-500 dark:text-slate-300 hover:text-rose-500 hover:bg-white dark:hover:bg-[#223227]'
         }`}
         aria-label={language === 'bn' ? 'সংরক্ষিত পণ্যে যোগ বা অপসারণ করুন' : 'Toggle Saved Items'}
         title={language === 'bn' ? 'সংরক্ষিত পণ্য' : 'Save Item'}
@@ -61,7 +61,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       {/* Image Container */}
       <div
         onClick={handleCardClick}
-        className="w-full aspect-square bg-gray-50/70 p-3 flex items-center justify-center cursor-pointer overflow-hidden relative"
+        className="w-full aspect-square bg-gray-50/70 dark:bg-[#1a271e] p-3 flex items-center justify-center cursor-pointer overflow-hidden relative"
       >
         <img
           src={product.image}
@@ -84,7 +84,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         <div>
           {/* Category & Free Delivery Tags */}
           <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
-            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full inline-block">
+            <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full inline-block">
               {language === 'bn' ? product.categoryBn : product.category}
             </span>
             {product.isFreeDelivery && (
@@ -98,18 +98,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           {/* Product Name */}
           <h3
             onClick={handleCardClick}
-            className="font-bold text-gray-900 text-sm line-clamp-2 cursor-pointer hover:text-[#007A3D] transition-colors leading-snug"
+            className="font-bold text-gray-900 dark:text-slate-100 text-sm line-clamp-2 cursor-pointer hover:text-[#007A3D] dark:hover:text-emerald-400 transition-colors leading-snug"
             title={language === 'bn' ? product.nameBn : product.name}
           >
             {language === 'bn' ? product.nameBn : product.name}
           </h3>
 
           {/* Unit / Weight */}
-          <p className="text-[11px] text-gray-600 mt-0.5 tabular-nums">{product.unit}</p>
+          <p className="text-[11px] text-gray-600 dark:text-slate-400 mt-0.5 tabular-nums">{product.unit}</p>
 
           {/* Expiry Date Display */}
-          <div className="flex items-center gap-1 text-[11px] text-gray-500 mt-1.5 tabular-nums">
-            <Calendar className="w-3 h-3 text-emerald-600 shrink-0" />
+          <div className="flex items-center gap-1 text-[11px] text-gray-500 dark:text-slate-400 mt-1.5 tabular-nums">
+            <Calendar className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>
               {language === 'bn' ? 'মেয়াদ:' : 'Exp:'}{' '}
               {new Date(product.expiryDate).toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-GB', {
@@ -118,12 +118,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               })}
             </span>
             {daysLeft <= 30 && !isExpired && (
-              <span className="text-amber-600 font-bold ml-1 tabular-nums">
+              <span className="text-amber-600 dark:text-amber-400 font-bold ml-1 tabular-nums">
                 ({formatLocalizedNumber(daysLeft, language)} {language === 'bn' ? 'দিন বাকি' : 'days left'})
               </span>
             )}
             {isExpired && (
-              <span className="text-red-600 font-bold ml-1">
+              <span className="text-red-600 dark:text-rose-400 font-bold ml-1">
                 ({language === 'bn' ? 'মেয়াদোত্তীর্ণ' : 'Expired'})
               </span>
             )}
@@ -133,14 +133,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <div className="flex items-center gap-1.5 mt-2 tabular-nums">
             <div className="flex items-center text-amber-500">
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span className="text-xs font-bold text-gray-800 ml-1 tabular-nums">
+              <span className="text-xs font-bold text-gray-800 dark:text-slate-200 ml-1 tabular-nums">
                 {formatLocalizedNumber(product.rating, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
               </span>
             </div>
-            <span className="text-[11px] text-gray-500 tabular-nums">
+            <span className="text-[11px] text-gray-500 dark:text-slate-400 tabular-nums">
               ({formatLocalizedNumber(product.reviewCount, language)})
             </span>
-            <span className="text-emerald-600 text-[11px] flex items-center gap-0.5 ml-auto">
+            <span className="text-emerald-600 dark:text-emerald-400 text-[11px] flex items-center gap-0.5 ml-auto">
               <CheckCircle className="w-3 h-3" />
               <span>{language === 'bn' ? 'খাঁটি' : 'Pure'}</span>
             </span>
@@ -148,10 +148,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         </div>
 
         {/* Price & Action Button */}
-        <div className="pt-3 mt-2 border-t border-gray-100 flex items-center justify-between gap-2">
+        <div className="pt-3 mt-2 border-t border-gray-100 dark:border-[#27392c] flex items-center justify-between gap-2">
           <div className="flex flex-col tabular-nums">
             <div className="flex items-baseline gap-1.5">
-              <span className="text-base sm:text-lg font-extrabold text-[#007A3D] tabular-nums tracking-tight">
+              <span className="text-base sm:text-lg font-extrabold text-[#007A3D] dark:text-emerald-400 tabular-nums tracking-tight">
                 {formatCurrency(priceInfo.effectivePrice, language)}
               </span>
               {priceInfo.isDiscountActive && priceInfo.effectivePrice < priceInfo.regularPrice && (
@@ -161,7 +161,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               )}
             </div>
             {priceInfo.savings > 0 && (
-              <span className="text-[11px] text-emerald-600 font-bold tabular-nums">
+              <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold tabular-nums">
                 {language === 'bn'
                   ? `সাশ্রয় ${formatCurrency(priceInfo.savings, language)}`
                   : `Save ${formatCurrency(priceInfo.savings, language)}`}
@@ -175,10 +175,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
             disabled={product.stock <= 0 || isExpired}
             className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs ${
               product.stock <= 0 || isExpired
-                ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                : 'bg-[#007A3D] hover:bg-[#006030] text-white hover:scale-102 active:scale-95'
+                ? 'bg-gray-200 dark:bg-slate-800 text-gray-400 dark:text-slate-500 cursor-not-allowed'
+                : 'bg-[#007A3D] hover:bg-[#006030] text-white hover:scale-102 active:scale-95 cursor-pointer'
             }`}
-            title="কার্টে যুক্ত করুন"
+            title={language === 'bn' ? 'কার্টে যুক্ত করুন' : 'Add to Cart'}
           >
             <ShoppingCart className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">

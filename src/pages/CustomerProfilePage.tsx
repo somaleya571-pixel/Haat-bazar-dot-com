@@ -38,6 +38,7 @@ import { useShop } from '../context/ShopContext';
 import { CloudinaryImageUploader } from '../components/CloudinaryImageUploader';
 import { FormFooter } from '../components/FormFooter';
 import { isRealCustomerId } from '../utils/customerSync';
+import { safeStorage } from '../utils/safeStorage';
 import { formatLocalizedNumber, toBengaliDigits } from '../utils/pricing';
 
 type ProfileMenuTab = 'overview' | 'settings' | 'contact' | 'services';
@@ -46,6 +47,7 @@ export const CustomerProfilePage: React.FC = () => {
   const {
     customer,
     updateCustomerProfile,
+    createTicket,
     orders,
     savedItems,
     navigateTo,
@@ -62,6 +64,21 @@ export const CustomerProfilePage: React.FC = () => {
 
   // Avatar Modal State for Cloudinary
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
+  const [avatarImgError, setAvatarImgError] = useState(false);
+
+  useEffect(() => {
+    setAvatarImgError(false);
+  }, [customer.avatar]);
+
+  const customerInitials = React.useMemo(() => {
+    const clean = (customer.name || '').trim();
+    if (!clean) return 'HB';
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return clean.slice(0, 2).toUpperCase();
+  }, [customer.name]);
 
   // Customer Logout / Permanent Delete Account Modal State
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -102,20 +119,38 @@ export const CustomerProfilePage: React.FC = () => {
     setAddressDetails(customer.addressDetails || '');
   }, [customer]);
 
-  // Password / PIN Change Form State
+  // Password / PIN Change Form State (persisted safely in browser storage)
+  const [storedPin, setStoredPin] = useState<string>(() => safeStorage.getItem('hb_customer_pin') || '');
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinSuccess, setPinSuccess] = useState(false);
 
-  // Contact Official Message Form
+  // Contact Official Message Form -> creates real support ticket synced to Admin Helpdesk
   const [contactSubject, setContactSubject] = useState('সাধারণ অনুসন্ধান');
+  const [contactPhone, setContactPhone] = useState(customer.phone || '');
   const [contactMessage, setContactMessage] = useState('');
   const [isMessageSent, setIsMessageSent] = useState(false);
 
-  // Settings Notifications toggles
-  const [smsAlerts, setSmsAlerts] = useState(true);
-  const [emailInvoices, setEmailInvoices] = useState(true);
+  useEffect(() => {
+    if (customer.phone && !contactPhone) {
+      setContactPhone(customer.phone);
+    }
+  }, [customer.phone]);
+
+  // Settings Notifications toggles (persisted)
+  const [smsAlerts, setSmsAlerts] = useState<boolean>(() => {
+    const saved = safeStorage.getJSON<{ smsAlerts?: boolean; emailInvoices?: boolean }>('hb_customer_prefs', {});
+    return saved.smsAlerts !== false;
+  });
+  const [emailInvoices, setEmailInvoices] = useState<boolean>(() => {
+    const saved = safeStorage.getJSON<{ smsAlerts?: boolean; emailInvoices?: boolean }>('hb_customer_prefs', {});
+    return saved.emailInvoices !== false;
+  });
+
+  useEffect(() => {
+    safeStorage.setJSON('hb_customer_prefs', { smsAlerts, emailInvoices });
+  }, [smsAlerts, emailInvoices]);
 
   // Direct profile save without blocking OTP hurdles
   const handleStartSave = (e: React.FormEvent) => {
@@ -141,12 +176,22 @@ export const CustomerProfilePage: React.FC = () => {
 
   const handlePinUpdate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPin || newPin !== confirmPin) {
-      showToast(language === 'bn' ? 'নতুন পাসওয়ার্ড বা পিন মিলছে না' : 'PINs do not match');
+    if (storedPin && currentPin !== storedPin) {
+      showToast(language === 'bn' ? 'বর্তমান পিনটি সঠিক নয়' : 'Current PIN does not match');
       return;
     }
+    if (!newPin || newPin.length < 4 || newPin !== confirmPin) {
+      showToast(
+        language === 'bn'
+          ? 'নতুন পিন কমপক্ষে ৪ অক্ষরের হতে হবে এবং মিলতে হবে'
+          : 'New PIN must be at least 4 characters and match'
+      );
+      return;
+    }
+    safeStorage.setItem('hb_customer_pin', newPin);
+    setStoredPin(newPin);
     setPinSuccess(true);
-    showToast(language === 'bn' ? 'নিরাপত্তা পিন সফলভাবে আপডেট হয়েছে' : 'Security PIN updated successfully');
+    showToast(language === 'bn' ? 'নিরাপত্তা পিন সফলভাবে সংরক্ষিত হয়েছে' : 'Security PIN saved successfully');
     setTimeout(() => {
       setPinSuccess(false);
       setCurrentPin('');
@@ -158,11 +203,21 @@ export const CustomerProfilePage: React.FC = () => {
   const handleSendOfficialMessage = (e: React.FormEvent) => {
     e.preventDefault();
     if (!contactMessage.trim()) return;
+    createTicket({
+      customerName: customer.name || (language === 'bn' ? 'গ্রাহক' : 'Customer'),
+      customerPhone: contactPhone.trim() || customer.phone || 'N/A',
+      customerEmail: customer.email || '',
+      category: 'General',
+      priority: 'Medium',
+      status: 'Open',
+      subject: contactSubject,
+      message: contactMessage.trim(),
+    });
     setIsMessageSent(true);
     showToast(
       language === 'bn'
-        ? 'আপনার বার্তা হাটবাজার অফিশিয়াল টিমের কাছে পাঠানো হয়েছে।'
-        : 'Message sent to Haatbazar Official support team.'
+        ? 'আপনার বার্তা হাটবাজার অফিশিয়াল সাপোর্ট ডেস্কে পাঠানো হয়েছে।'
+        : 'Message sent to Haatbazar Official support desk.'
     );
     setTimeout(() => {
       setIsMessageSent(false);
@@ -263,14 +318,20 @@ export const CustomerProfilePage: React.FC = () => {
         <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
           {/* Avatar with Cloudinary direct upload modal trigger */}
           <div className="relative group cursor-pointer" onClick={() => setIsAvatarModalOpen(true)}>
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-4 border-emerald-100 bg-emerald-50 shadow-md">
-              <img
-                src={
-                  customer.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80'
-                }
-                alt={customer.name || 'গ্রাহক'}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-              />
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-4 border-emerald-100 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/60 shadow-md flex items-center justify-center">
+              {customer.avatar && !avatarImgError ? (
+                <img
+                  src={customer.avatar}
+                  alt={customer.name || 'গ্রাহক'}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarImgError(true)}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                />
+              ) : (
+                <span className="text-xl sm:text-2xl font-black text-[#007A3D] dark:text-emerald-300 select-none">
+                  {customerInitials}
+                </span>
+              )}
             </div>
             <button
               type="button"
@@ -425,52 +486,54 @@ export const CustomerProfilePage: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <button
               onClick={() => navigateTo('my-orders')}
-              className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-[#007A3D] transition-all text-left group shadow-2xs cursor-pointer"
+              className="bg-white dark:bg-[#141f17] p-4 rounded-2xl border border-gray-200 dark:border-[#27392c] hover:border-[#007A3D] transition-all text-left group shadow-2xs cursor-pointer"
             >
-              <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 w-fit mb-2">
+              <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 w-fit mb-2">
                 <Package className="w-5 h-5" />
               </div>
-              <h4 className="font-bold text-xs text-gray-900 group-hover:text-[#007A3D]">আমার অর্ডার</h4>
-              <p className="text-[11px] text-gray-500 mt-0.5 tabular-nums">
+              <h4 className="font-bold text-xs text-gray-900 dark:text-slate-100 group-hover:text-[#007A3D]">আমার অর্ডার</h4>
+              <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5 tabular-nums">
                 {formatLocalizedNumber(orders.length, language)} {language === 'bn' ? 'টি অর্ডার রেকর্ড' : 'order records'}
               </p>
             </button>
 
             <button
               onClick={() => navigateTo('saved-items')}
-              className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-[#007A3D] transition-all text-left group shadow-2xs cursor-pointer"
+              className="bg-white dark:bg-[#141f17] p-4 rounded-2xl border border-gray-200 dark:border-[#27392c] hover:border-[#007A3D] transition-all text-left group shadow-2xs cursor-pointer"
             >
-              <div className="p-2 rounded-xl bg-rose-50 text-rose-600 w-fit mb-2">
+              <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 w-fit mb-2">
                 <Heart className="w-5 h-5" />
               </div>
-              <h4 className="font-bold text-xs text-gray-900 group-hover:text-[#007A3D]">
+              <h4 className="font-bold text-xs text-gray-900 dark:text-slate-100 group-hover:text-[#007A3D]">
                 {language === 'bn' ? 'সংরক্ষিত পণ্য' : 'Saved Items'}
               </h4>
-              <p className="text-[11px] text-gray-500 mt-0.5 tabular-nums">
+              <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5 tabular-nums">
                 {formatLocalizedNumber(savedItems.length, language)} {language === 'bn' ? 'টি সংরক্ষিত পণ্য' : 'saved items'}
               </p>
             </button>
 
             <button
               onClick={() => navigateTo('delivery-address')}
-              className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-[#007A3D] transition-all text-left group shadow-2xs"
+              className="bg-white dark:bg-[#141f17] p-4 rounded-2xl border border-gray-200 dark:border-[#27392c] hover:border-[#007A3D] transition-all text-left group shadow-2xs cursor-pointer"
             >
-              <div className="p-2 rounded-xl bg-emerald-50 text-[#007A3D] w-fit mb-2">
+              <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400 w-fit mb-2">
                 <MapPin className="w-5 h-5" />
               </div>
-              <h4 className="font-bold text-xs text-gray-900 group-hover:text-[#007A3D]">সংরক্ষিত ঠিকানা</h4>
-              <p className="text-[11px] text-gray-400 mt-0.5">ডিফল্ট ঠিকানা দেখুন</p>
+              <h4 className="font-bold text-xs text-gray-900 dark:text-slate-100 group-hover:text-[#007A3D]">সংরক্ষিত ঠিকানা</h4>
+              <p className="text-[11px] text-gray-400 dark:text-slate-400 mt-0.5">ডিফল্ট ঠিকানা দেখুন</p>
             </button>
 
             <button
               onClick={() => setActiveTab('contact')}
-              className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-[#007A3D] transition-all text-left group shadow-2xs"
+              className="bg-white dark:bg-[#141f17] p-4 rounded-2xl border border-gray-200 dark:border-[#27392c] hover:border-[#007A3D] transition-all text-left group shadow-2xs cursor-pointer"
             >
-              <div className="p-2 rounded-xl bg-amber-50 text-amber-600 w-fit mb-2">
+              <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 w-fit mb-2">
                 <Headphones className="w-5 h-5" />
               </div>
-              <h4 className="font-bold text-xs text-gray-900 group-hover:text-[#007A3D]">অফিশিয়াল সাপোর্ট</h4>
-              <p className="text-[11px] text-gray-400 mt-0.5">সকাল ৮টা - রাত ১১টা</p>
+              <h4 className="font-bold text-xs text-gray-900 dark:text-slate-100 group-hover:text-[#007A3D]">অফিশিয়াল সাপোর্ট</h4>
+              <p className="text-[11px] text-gray-400 dark:text-slate-400 mt-0.5 tabular-nums">
+                {language === 'bn' ? toBengaliDigits(officialContact.supportHours) : officialContact.supportHours}
+              </p>
             </button>
           </div>
 
@@ -508,20 +571,20 @@ export const CustomerProfilePage: React.FC = () => {
       {activeTab === 'settings' && (
         <div className="space-y-6 animate-in fade-in duration-200">
           {/* Personal Info Edit Card */}
-          <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-6 border border-gray-200 dark:border-[#27392c] shadow-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#27392c]">
               <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-emerald-50 text-[#007A3D]">
+                <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400">
                   <User className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-gray-900">ব্যক্তিগত তথ্য সেটিংস</h3>
-                  <p className="text-[11px] text-gray-500">নাম, মোবাইল নম্বর ও যোগাযোগ ইমেইল পরিবর্তন</p>
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">ব্যক্তিগত তথ্য সেটিংস</h3>
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400">নাম, মোবাইল নম্বর ও যোগাযোগ ইমেইল পরিবর্তন</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsEditing(!isEditing)}
-                className="px-3 py-1.5 border border-gray-300 hover:border-[#007A3D] text-xs font-bold text-gray-700 hover:text-[#007A3D] rounded-xl transition-colors flex items-center gap-1"
+                className="px-3 py-1.5 border border-gray-300 dark:border-[#27392c] hover:border-[#007A3D] text-xs font-bold text-gray-700 dark:text-slate-200 hover:text-[#007A3D] rounded-xl transition-colors flex items-center gap-1 cursor-pointer"
               >
                 <Edit2 className="w-3.5 h-3.5" />
                 <span>{isEditing ? 'বাতিল' : 'তথ্য পরিবর্তন'}</span>
@@ -700,60 +763,66 @@ export const CustomerProfilePage: React.FC = () => {
           </div>
 
           {/* Password / PIN Security */}
-          <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-6 border border-gray-200 dark:border-[#27392c] shadow-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#27392c]">
               <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-emerald-50 text-[#007A3D]">
+                <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400">
                   <KeyRound className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-gray-900">পাসওয়ার্ড ও নিরাপত্তা পিন</h3>
-                  <p className="text-[11px] text-gray-500">আপনার একাউন্টের ৪ বা ৬ ডিজিটের নিরাপত্তা পিন পরিবর্তন</p>
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">পাসওয়ার্ড ও নিরাপত্তা পিন</h3>
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                    {storedPin
+                      ? 'আপনার একাউন্টের সংরক্ষিত নিরাপত্তা পিন পরিবর্তন করুন'
+                      : 'আপনার একাউন্টের জন্য ৪ বা ৬ ডিজিটের নিরাপত্তা পিন সেট করুন'}
+                  </p>
                 </div>
               </div>
             </div>
 
             <form onSubmit={handlePinUpdate} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className={`grid grid-cols-1 ${storedPin ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 text-xs`}>
+                {storedPin && (
+                  <div className="space-y-1">
+                    <label className="font-bold text-gray-700 dark:text-slate-300">বর্তমান পাসওয়ার্ড / পিন</label>
+                    <input
+                      type="password"
+                      value={currentPin}
+                      onChange={(e) => setCurrentPin(e.target.value)}
+                      placeholder="বর্তমান পিন লিখুন"
+                      className="w-full p-2.5 rounded-xl border border-gray-300 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 focus:border-[#007A3D] outline-hidden"
+                      required
+                    />
+                  </div>
+                )}
                 <div className="space-y-1">
-                  <label className="font-bold text-gray-700">বর্তমান পাসওয়ার্ড / পিন</label>
-                  <input
-                    type="password"
-                    value={currentPin}
-                    onChange={(e) => setCurrentPin(e.target.value)}
-                    placeholder="বর্তমান পিন লিখুন"
-                    className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#007A3D] outline-hidden"
-                    required
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-gray-700">নতুন পাসওয়ার্ড / পিন</label>
+                  <label className="font-bold text-gray-700 dark:text-slate-300">নতুন পাসওয়ার্ড / পিন</label>
                   <input
                     type="password"
                     value={newPin}
                     onChange={(e) => setNewPin(e.target.value)}
-                    placeholder="নতুন পিন দিন"
-                    className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#007A3D] outline-hidden"
+                    placeholder="নতুন পিন দিন (কমপক্ষে ৪ অক্ষর)"
+                    className="w-full p-2.5 rounded-xl border border-gray-300 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 focus:border-[#007A3D] outline-hidden"
                     required
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-gray-700">নতুন পিন নিশ্চিত করুন</label>
+                  <label className="font-bold text-gray-700 dark:text-slate-300">নতুন পিন নিশ্চিত করুন</label>
                   <input
                     type="password"
                     value={confirmPin}
                     onChange={(e) => setConfirmPin(e.target.value)}
                     placeholder="পুনরায় লিখুন"
-                    className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#007A3D] outline-hidden"
+                    className="w-full p-2.5 rounded-xl border border-gray-300 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 focus:border-[#007A3D] outline-hidden"
                     required
                   />
                 </div>
               </div>
 
               {pinSuccess && (
-                <div className="p-2.5 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-medium flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>পাসওয়ার্ড / পিন সফলভাবে পরিবর্তন হয়েছে!</span>
+                <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 rounded-xl text-xs font-medium flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>পাসওয়ার্ড / পিন সফলভাবে সংরক্ষিত হয়েছে!</span>
                 </div>
               )}
 
@@ -772,22 +841,22 @@ export const CustomerProfilePage: React.FC = () => {
           </div>
 
           {/* Notification Preferences */}
-          <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-gray-100">
-              <div className="p-1.5 rounded-lg bg-emerald-50 text-[#007A3D]">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-6 border border-gray-200 dark:border-[#27392c] shadow-xs space-y-4">
+            <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-[#27392c]">
+              <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400">
                 <BellRing className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-gray-900">বিজ্ঞপ্তি ও এলার্ট সেটিংস</h3>
-                <p className="text-[11px] text-gray-500">অর্ডার ট্র্যাকিং ও ডিসকাউন্ট অফারের নোটিফিকেশন নিয়ন্ত্রণ</p>
+                <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">বিজ্ঞপ্তি ও এলার্ট সেটিংস</h3>
+                <p className="text-[11px] text-gray-500 dark:text-slate-400">অর্ডার ট্র্যাকিং ও ডিসকাউন্ট অফারের নোটিফিকেশন নিয়ন্ত্রণ</p>
               </div>
             </div>
 
             <div className="space-y-3 text-xs">
-              <label className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-gray-100/70 cursor-pointer">
+              <label className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-[#1a271e] hover:bg-gray-100/70 dark:hover:bg-[#223227] cursor-pointer">
                 <div>
-                  <span className="font-bold text-gray-800 block">মোবাইল এসএমএস এলার্ট</span>
-                  <span className="text-[11px] text-gray-500">অর্ডার কনফার্মেশন ও ডেলিভারি রাইডারের এসএমএস</span>
+                  <span className="font-bold text-gray-800 dark:text-slate-100 block">মোবাইল এসএমএস এলার্ট</span>
+                  <span className="text-[11px] text-gray-500 dark:text-slate-400">অর্ডার কনফার্মেশন ও ডেলিভারি রাইডারের এসএমএস</span>
                 </div>
                 <input
                   type="checkbox"
@@ -797,10 +866,10 @@ export const CustomerProfilePage: React.FC = () => {
                 />
               </label>
 
-              <label className="flex items-center justify-between p-3 rounded-xl bg-gray-50 hover:bg-gray-100/70 cursor-pointer">
+              <label className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-[#1a271e] hover:bg-gray-100/70 dark:hover:bg-[#223227] cursor-pointer">
                 <div>
-                  <span className="font-bold text-gray-800 block">ইমেইল ইনভয়েস ও মেমো</span>
-                  <span className="text-[11px] text-gray-500">প্রতিটি অর্ডারের ডিজিটাল ক্যাশমেমো ইমেইলে প্রেরণ</span>
+                  <span className="font-bold text-gray-800 dark:text-slate-100 block">ইমেইল ইনভয়েস ও মেমো</span>
+                  <span className="text-[11px] text-gray-500 dark:text-slate-400">প্রতিটি অর্ডারের ডিজিটাল ক্যাশমেমো ইমেইলে প্রেরণ</span>
                 </div>
                 <input
                   type="checkbox"
@@ -901,7 +970,7 @@ export const CustomerProfilePage: React.FC = () => {
                   href={`tel:${officialContact.hotline.replace(/\s+/g, '')}`}
                   className="px-4 py-2.5 bg-white text-[#007A3D] hover:bg-emerald-50 rounded-2xl text-xs font-black shadow-md flex items-center justify-center gap-2 shrink-0 transition-transform hover:scale-102"
                 >
-                  <Phone className="w-4 h-4 text-emerald-700 animate-pulse" />
+                  <Phone className="w-4 h-4 text-emerald-700" />
                   <span className="tabular-nums">
                     {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
                   </span>
@@ -942,52 +1011,52 @@ export const CustomerProfilePage: React.FC = () => {
           {/* Contact Methods Grid (3 Authentic Official Channels) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {/* Phone Hotline Card */}
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-2xs space-y-2">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#007A3D] flex items-center justify-center">
+            <div className="bg-white dark:bg-[#141f17] p-5 rounded-2xl border border-gray-200 dark:border-[#27392c] shadow-2xs space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400 flex items-center justify-center">
                 <PhoneCall className="w-5 h-5" />
               </div>
-              <h4 className="font-bold text-xs text-gray-900">অফিশিয়াল ফোন হটলাইন</h4>
-              <p className="text-xs font-mono font-bold text-[#007A3D] tabular-nums">
+              <h4 className="font-bold text-xs text-gray-900 dark:text-slate-100">অফিশিয়াল ফোন হটলাইন</h4>
+              <p className="text-xs font-mono font-bold text-[#007A3D] dark:text-emerald-400 tabular-nums">
                 {language === 'bn' ? toBengaliDigits(officialContact.hotline) : officialContact.hotline}
               </p>
-              <p className="text-[11px] text-gray-500 tabular-nums">
+              <p className="text-[11px] text-gray-500 dark:text-slate-400 tabular-nums">
                 টোল-ফ্রি ও সরাসরি কল সার্ভিস ({language === 'bn' ? toBengaliDigits(officialContact.supportHours) : officialContact.supportHours})
               </p>
               <a
                 href={`tel:${officialContact.hotline.replace(/\s+/g, '')}`}
-                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#007A3D] hover:underline"
+                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#007A3D] dark:text-emerald-400 hover:underline"
               >
                 সরাসরি কল দিন →
               </a>
             </div>
 
             {/* Official Gmail Address Card */}
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-2xs space-y-2">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+            <div className="bg-white dark:bg-[#141f17] p-5 rounded-2xl border border-gray-200 dark:border-[#27392c] shadow-2xs space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
                 <Mail className="w-5 h-5" />
               </div>
-              <h4 className="font-bold text-xs text-gray-900">হাটবাজার জিমেইল অ্যাড্রেস</h4>
-              <p className="text-[11px] font-mono font-bold text-rose-600 break-all">{officialContact.gmail}</p>
-              <p className="text-[11px] text-gray-500">জরুরি যোগাযোগ ও যে কোনো প্রশ্ন সরাসরি জিমেইলে পাঠান</p>
+              <h4 className="font-bold text-xs text-gray-900 dark:text-slate-100">হাটবাজার জিমেইল অ্যাড্রেস</h4>
+              <p className="text-[11px] font-mono font-bold text-rose-600 dark:text-rose-400 break-all">{officialContact.gmail}</p>
+              <p className="text-[11px] text-gray-500 dark:text-slate-400">জরুরি যোগাযোগ ও যে কোনো প্রশ্ন সরাসরি জিমেইলে পাঠান</p>
               <a
                 href={`mailto:${officialContact.gmail}`}
-                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:underline"
+                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline"
               >
                 জিমেইলে লিখুন →
               </a>
             </div>
 
             {/* Corporate Email Card */}
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-2xs space-y-2">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <div className="bg-white dark:bg-[#141f17] p-5 rounded-2xl border border-gray-200 dark:border-[#27392c] shadow-2xs space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                 <Building className="w-5 h-5" />
               </div>
-              <h4 className="font-bold text-xs text-gray-900">কর্পোরেট ইমেইল</h4>
-              <p className="text-xs font-mono font-bold text-blue-700">{officialContact.email}</p>
-              <p className="text-[11px] text-gray-500">বড় প্রাতিষ্ঠানিক ও বাল্ক অর্ডারের অফিশিয়াল চিঠি</p>
+              <h4 className="font-bold text-xs text-gray-900 dark:text-slate-100">কর্পোরেট ইমেইল</h4>
+              <p className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400">{officialContact.email}</p>
+              <p className="text-[11px] text-gray-500 dark:text-slate-400">বড় প্রাতিষ্ঠানিক ও বাল্ক অর্ডারের অফিশিয়াল চিঠি</p>
               <a
                 href={`mailto:${officialContact.email}`}
-                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline"
+                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline"
               >
                 ইমেইল লিখুন →
               </a>
@@ -997,44 +1066,44 @@ export const CustomerProfilePage: React.FC = () => {
           {/* Corporate Office Address & Instant Message Form */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Corporate Office */}
-            <div className="bg-white p-6 rounded-3xl border border-gray-200 shadow-xs space-y-3">
+            <div className="bg-white dark:bg-[#141f17] p-6 rounded-3xl border border-gray-200 dark:border-[#27392c] shadow-xs space-y-3">
               <div className="flex items-center gap-2">
-                <Building className="w-5 h-5 text-emerald-600" />
-                <h3 className="text-sm font-bold text-gray-900">প্রধান করপোরেট হেডকোয়ার্টার</h3>
+                <Building className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">প্রধান করপোরেট হেডকোয়ার্টার</h3>
               </div>
-              <p className="text-xs text-gray-600 leading-relaxed">
+              <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed">
                 <strong>হাটবাজার ডট কম লিমিটেড (Haatbazar.com)</strong><br />
                 {officialContact.officeAddress}
               </p>
-              <div className="p-3 bg-gray-50 rounded-xl text-xs space-y-1 text-gray-600">
+              <div className="p-3 bg-gray-50 dark:bg-[#1a271e] rounded-xl text-xs space-y-1 text-gray-600 dark:text-slate-300">
                 <p><strong>ট্রেড লাইসেন্স নং:</strong> {officialContact.tradeLicense}</p>
                 <p><strong>ই-কমার্স এসোসিয়েশন সদস্য নং:</strong> {officialContact.ecabNo}</p>
               </div>
             </div>
 
             {/* Direct Official Query Form */}
-            <div className="bg-white p-6 rounded-3xl border border-gray-200 shadow-xs space-y-3">
+            <div className="bg-white dark:bg-[#141f17] p-6 rounded-3xl border border-gray-200 dark:border-[#27392c] shadow-xs space-y-3">
               <div className="flex items-center gap-2">
-                <Send className="w-4 h-4 text-[#007A3D]" />
-                <h3 className="text-sm font-bold text-gray-900">অফিশিয়াল মতামত / মেসেজ বক্স</h3>
+                <Send className="w-4 h-4 text-[#007A3D] dark:text-emerald-400" />
+                <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">অফিশিয়াল মতামত / মেসেজ বক্স</h3>
               </div>
 
               {isMessageSent ? (
-                <div className="p-4 bg-emerald-50 text-emerald-800 rounded-2xl text-xs font-medium space-y-1">
+                <div className="p-4 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 rounded-2xl text-xs font-medium space-y-1">
                   <div className="flex items-center gap-1.5 font-bold">
-                    <CheckCircle className="w-4 h-4 text-emerald-600" />
-                    <span>মেসেজ সফলভাবে পৌঁছেছে!</span>
+                    <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>মেসেজ সফলভাবে সাপোর্ট ডেস্কে পৌঁছেছে!</span>
                   </div>
                   <p>আমাদের সাপোর্ট টিম দ্রুত আপনার সাথে যোগাযোগ করবে।</p>
                 </div>
               ) : (
                 <form onSubmit={handleSendOfficialMessage} className="space-y-3 text-xs">
                   <div>
-                    <label className="font-bold text-gray-700 block mb-1">বিষয় নির্বাচন করুন</label>
+                    <label className="font-bold text-gray-700 dark:text-slate-300 block mb-1">বিষয় নির্বাচন করুন</label>
                     <select
                       value={contactSubject}
                       onChange={(e) => setContactSubject(e.target.value)}
-                      className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#007A3D] outline-hidden bg-white"
+                      className="w-full p-2.5 rounded-xl border border-gray-300 dark:border-[#27392c] focus:border-[#007A3D] outline-hidden bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100"
                     >
                       <option value="সাধারণ অনুসন্ধান">সাধারণ অনুসন্ধান (General Inquiry)</option>
                       <option value="অর্ডার ও ডেলিভারি সংক্রান্ত">অর্ডার ও ডেলিভারি সংক্রান্ত (Order Delivery)</option>
@@ -1044,13 +1113,24 @@ export const CustomerProfilePage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="font-bold text-gray-700 block mb-1">আপনার বক্তব্য লিখুন</label>
+                    <label className="font-bold text-gray-700 dark:text-slate-300 block mb-1">আপনার মোবাইল নম্বর</label>
+                    <input
+                      type="tel"
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                      placeholder="01XXXXXXXXX"
+                      className="w-full p-2.5 rounded-xl border border-gray-300 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 font-mono focus:border-[#007A3D] outline-hidden"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-gray-700 dark:text-slate-300 block mb-1">আপনার বক্তব্য লিখুন</label>
                     <textarea
                       rows={3}
                       value={contactMessage}
                       onChange={(e) => setContactMessage(e.target.value)}
                       placeholder="এখানে আপনার মেসেজ বা প্রশ্ন বিস্তারিত লিখুন..."
-                      className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-[#007A3D] outline-hidden"
+                      className="w-full p-2.5 rounded-xl border border-gray-300 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 focus:border-[#007A3D] outline-hidden"
                       required
                     />
                   </div>
@@ -1075,81 +1155,81 @@ export const CustomerProfilePage: React.FC = () => {
       {/* 6. MENU CONTENT: 4) SERVICES */}
       {activeTab === 'services' && (
         <div className="space-y-6 animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-gray-100">
-              <div className="p-1.5 rounded-lg bg-emerald-50 text-[#007A3D]">
+          <div className="bg-white dark:bg-[#141f17] rounded-3xl p-6 border border-gray-200 dark:border-[#27392c] shadow-xs space-y-4">
+            <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-[#27392c]">
+              <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-gray-900">হাটবাজার ডট কম-এর বিশেষ সেবাসমূহ</h2>
-                <p className="text-xs text-gray-500">বিশ্বস্ত দেশীয় পণ্যের নিরাপদ ডেলিভারি ও প্রিমিয়াম গ্রাহক সেবা</p>
+                <h2 className="text-base font-bold text-gray-900 dark:text-slate-100">হাটবাজার ডট কম-এর বিশেষ সেবাসমূহ</h2>
+                <p className="text-xs text-gray-500 dark:text-slate-400">বিশ্বস্ত দেশীয় পণ্যের নিরাপদ ডেলিভারি ও প্রিমিয়াম গ্রাহক সেবা</p>
               </div>
             </div>
 
             {/* Services Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Service 1 */}
-              <div className="p-4 rounded-2xl border border-emerald-100 bg-emerald-50/40 space-y-2">
+              <div className="p-4 rounded-2xl border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/30 space-y-2">
                 <div className="w-9 h-9 rounded-xl bg-[#007A3D] text-white flex items-center justify-center font-bold text-xs">
                   ১
                 </div>
-                <h3 className="font-bold text-xs text-gray-900">শতভাগ খাঁটি ও খামারজাত গ্রোসারি</h3>
-                <p className="text-xs text-gray-600 leading-relaxed">
+                <h3 className="font-bold text-xs text-gray-900 dark:text-slate-100">শতভাগ খাঁটি ও খামারজাত গ্রোসারি</h3>
+                <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed">
                   দেশের সেরা খামার ও বিশ্বস্ত কৃষকদের থেকে সরাসরি সংগৃহীত রাসায়নিকমুক্ত চাল, ডাল, সরিষার তেল, সুন্দরবনের মধু এবং ঘানিভাঙা খাঁটি মসলা।
                 </p>
               </div>
 
               {/* Service 2 */}
-              <div className="p-4 rounded-2xl border border-blue-100 bg-blue-50/40 space-y-2">
+              <div className="p-4 rounded-2xl border border-blue-100 dark:border-blue-900/50 bg-blue-50/40 dark:bg-blue-950/30 space-y-2">
                 <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-xs">
                   ২
                 </div>
-                <h3 className="font-bold text-xs text-gray-900">এক্সপ্রেস হোম ডেলিভারি</h3>
-                <p className="text-xs text-gray-600 leading-relaxed">
+                <h3 className="font-bold text-xs text-gray-900 dark:text-slate-100">এক্সপ্রেস হোম ডেলিভারি</h3>
+                <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed">
                   ঢাকা সিটিতে ৩ থেকে ৪ ঘণ্টার মধ্যে নিজস্ব রাইডারের মাধ্যমে দ্রুত ডেলিভারি এবং দেশের প্রতিটি জেলা ও উপজেলায় ৪৮ ঘণ্টার সুপারফাস্ট কুরিয়ার সেবা।
                 </p>
               </div>
 
               {/* Service 3 */}
-              <div className="p-4 rounded-2xl border border-amber-100 bg-amber-50/40 space-y-2">
+              <div className="p-4 rounded-2xl border border-amber-100 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/30 space-y-2">
                 <div className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center font-bold text-xs">
                   ৩
                 </div>
-                <h3 className="font-bold text-xs text-gray-900">ক্যাশ অন ডেলিভারি ও নিরাপদ পেমেন্ট</h3>
-                <p className="text-xs text-gray-600 leading-relaxed">
+                <h3 className="font-bold text-xs text-gray-900 dark:text-slate-100">ক্যাশ অন ডেলিভারি ও নিরাপদ পেমেন্ট</h3>
+                <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed">
                   পণ্য হাতে পেয়ে চেক করে মূল্য পরিশোধ করার সুবিধা (ক্যাশ অন ডেলিভারি)। এছাড়া বিকাশ, নগদ, রকেট ও ভিসা/মাস্টারকার্ডের নিরাপদ গেটওয়ে।
                 </p>
               </div>
 
               {/* Service 4 */}
-              <div className="p-4 rounded-2xl border border-rose-100 bg-rose-50/40 space-y-2">
+              <div className="p-4 rounded-2xl border border-rose-100 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-950/30 space-y-2">
                 <div className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center font-bold text-xs">
                   ৪
                 </div>
-                <h3 className="font-bold text-xs text-gray-900">৭ দিনের সহজ রিটার্ন পলিসি</h3>
-                <p className="text-xs text-gray-600 leading-relaxed">
+                <h3 className="font-bold text-xs text-gray-900 dark:text-slate-100">৭ দিনের সহজ রিটার্ন পলিসি</h3>
+                <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed">
                   পণ্য কোনো কারণে অপছন্দ হলে বা মানে অসন্তোষ থাকলে ৭ দিনের মধ্যে কোনো ঝামেলা ছাড়াই রিটার্ন এবং শতভাগ রিফান্ডের পূর্ণ নিশ্চয়তা।
                 </p>
               </div>
 
               {/* Service 5 */}
-              <div className="p-4 rounded-2xl border border-purple-100 bg-purple-50/40 space-y-2">
+              <div className="p-4 rounded-2xl border border-purple-100 dark:border-purple-900/50 bg-purple-50/40 dark:bg-purple-950/30 space-y-2">
                 <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-xs">
                   ৫
                 </div>
-                <h3 className="font-bold text-xs text-gray-900">হোলসেল ও কর্পোরেট বাল্ক সাপ্লাই</h3>
-                <p className="text-xs text-gray-600 leading-relaxed">
+                <h3 className="font-bold text-xs text-gray-900 dark:text-slate-100">হোলসেল ও কর্পোরেট বাল্ক সাপ্লাই</h3>
+                <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed">
                   হোটেল, রেস্তোরাঁ, ক্যাটারিং ও অফিসের মাসিক বাজারের জন্য পাইকারি দামে বিশেষ ভ্যাট চালানসহ সরাসরি গোডাউন থেকে দ্রুত সাপ্লাই ব্যবস্থা।
                 </p>
               </div>
 
               {/* Service 6 */}
-              <div className="p-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 space-y-2">
+              <div className="p-4 rounded-2xl border border-indigo-100 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/30 space-y-2">
                 <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">
                   ৬
                 </div>
-                <h3 className="font-bold text-xs text-gray-900">২৪/৭ ডেডিকেটেড গ্রাহক সহায়তা</h3>
-                <p className="text-xs text-gray-600 leading-relaxed">
+                <h3 className="font-bold text-xs text-gray-900 dark:text-slate-100">২৪/৭ ডেডিকেটেড গ্রাহক সহায়তা</h3>
+                <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed">
                   অর্ডার সংক্রান্ত যে কোনো তথ্যের জন্য হটলাইন, ইমেইল এবং সাপোর্ট টিকেট মাধ্যমে আমাদের প্রতিনিধিবৃন্দ সার্বক্ষণিক সেবা দিতে প্রস্তুত।
                 </p>
               </div>

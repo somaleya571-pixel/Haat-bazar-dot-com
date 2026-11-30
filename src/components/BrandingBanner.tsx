@@ -3,6 +3,7 @@ import {
   ShieldCheck,
   Truck,
   Phone,
+  ArrowLeft,
   ArrowRight,
   ShoppingBag,
   Clock,
@@ -14,21 +15,57 @@ import { toBengaliDigits } from '../utils/pricing';
 interface BrandingBannerProps {
   variant?: 'full' | 'compact' | 'hero';
   showActions?: boolean;
+  showBackButton?: boolean;
+  onBack?: () => void;
+  backLabel?: string;
 }
 
 export const BrandingBanner: React.FC<BrandingBannerProps> = ({
   showActions = true,
+  showBackButton,
+  onBack,
+  backLabel,
 }) => {
-  const { navigateTo, officialContact, websiteSettings, language } = useShop();
+  const { currentPage, navigateTo, officialContact, websiteSettings, language } = useShop();
 
   const bannerImgSrc = websiteSettings?.heroBannerUrl || '/assets/haat_bazar_banner.png';
-  const fallbackImgSrc = '/assets/aistudio/Bangladeshi_Marketplace_Grocery_Banner_af4d101b.png';
+  const fallbackImgSrc = '/assets/haat_bazar_banner.png';
+
+  const shouldShowBack =
+    showBackButton !== undefined ? showBackButton : currentPage !== 'home';
+
+  const handleDefaultBack = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
+    switch (currentPage) {
+      case 'checkout':
+        navigateTo('cart');
+        break;
+      case 'delivery-address':
+        navigateTo('checkout');
+        break;
+      case 'order-tracking':
+        navigateTo('my-orders');
+        break;
+      case 'product-details':
+        navigateTo('home');
+        break;
+      default:
+        navigateTo('home');
+        break;
+    }
+  };
+
+  const resolvedBackLabel =
+    backLabel || (language === 'bn' ? 'ফিরে যান' : 'Back');
 
   return (
     <section className="w-full bg-white dark:bg-[#141f17] rounded-2xl sm:rounded-3xl border border-emerald-500/25 dark:border-[#27392c] shadow-xs overflow-hidden mb-6 transition-all">
-      {/* 100% Full Uncropped Banner Image - Exactly as designed by user */}
+      {/* Official Haatbazar.com Banner with side-mounted Back control when applicable */}
       <div
-        className="w-full cursor-pointer overflow-hidden block bg-[#FEFDF7] dark:bg-[#0f1912] group"
+        className="relative w-full cursor-pointer overflow-hidden block bg-[#FEFDF7] dark:bg-[#0f1912] group"
         onClick={() => navigateTo('categories')}
         title={
           language === 'bn'
@@ -36,6 +73,21 @@ export const BrandingBanner: React.FC<BrandingBannerProps> = ({
             : 'Haat Bazar.com - Click to browse products'
         }
       >
+        {shouldShowBack && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDefaultBack();
+            }}
+            className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/95 dark:bg-[#141f17]/95 backdrop-blur-xs hover:bg-emerald-50 dark:hover:bg-[#1a271e] text-[#006B35] dark:text-emerald-300 border border-emerald-200/90 dark:border-[#27392c] shadow-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+            aria-label={resolvedBackLabel}
+          >
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            <span>{resolvedBackLabel}</span>
+          </button>
+        )}
+
         <img
           src={bannerImgSrc}
           alt="হাট বাজার ডট কম - Haat Bazar.com - বিভিন্ন পণ্যের বিশ্বস্ত ঠিকানা - আপনার বিশ্বাস, আমাদের অঙ্গীকার"
@@ -50,7 +102,6 @@ export const BrandingBanner: React.FC<BrandingBannerProps> = ({
       {/* Trust Badges & Quick Action Ribbon */}
       {showActions && (
         <div className="bg-gradient-to-r from-emerald-50/80 via-white to-emerald-50/80 dark:from-[#141f17] dark:via-[#16231a] dark:to-[#141f17] px-3.5 sm:px-5 py-2.5 sm:py-3 border-t border-emerald-100 dark:border-[#27392c] flex flex-wrap items-center justify-between gap-3 text-xs">
-          {/* Trust credentials matching the banner's promise */}
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-xs font-semibold text-gray-700 dark:text-slate-300">
             <span className="inline-flex items-center gap-1.5 text-[#006B35] dark:text-emerald-400">
               <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -68,11 +119,11 @@ export const BrandingBanner: React.FC<BrandingBannerProps> = ({
             </span>
           </div>
 
-          {/* Interactive Fast Action Buttons */}
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => navigateTo('categories')}
-              className="px-3.5 py-1.5 bg-[#006B35] hover:bg-[#005228] text-white rounded-xl font-bold text-xs shadow-xs transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5"
+              className="px-3.5 py-1.5 bg-[#006B35] hover:bg-[#005228] text-white rounded-xl font-bold text-xs shadow-xs transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
             >
               <ShoppingBag className="w-3.5 h-3.5" />
               <span>{language === 'bn' ? 'পণ্য কেনা' : 'Shop Now'}</span>
@@ -80,8 +131,9 @@ export const BrandingBanner: React.FC<BrandingBannerProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => navigateTo('order-tracking')}
-              className="px-3 py-1.5 bg-white dark:bg-[#1a271e] hover:bg-gray-50 dark:hover:bg-[#223227] text-gray-800 dark:text-slate-100 rounded-xl font-semibold text-xs border border-gray-200 dark:border-[#2e4334] shadow-2xs transition-transform active:scale-95 cursor-pointer hidden sm:flex items-center gap-1"
+              className="px-3 py-1.5 bg-white dark:bg-[#1a271e] hover:bg-gray-50 dark:hover:bg-[#223227] text-gray-800 dark:text-slate-100 rounded-xl font-semibold text-xs border border-gray-200 dark:border-[#2e4334] shadow-2xs transition-transform active:scale-95 cursor-pointer hidden sm:flex items-center gap-1 whitespace-nowrap"
             >
               <Clock className="w-3 h-3 text-[#006B35] dark:text-emerald-400" />
               <span>{language === 'bn' ? 'ট্র্যাকিং' : 'Track Order'}</span>
@@ -89,7 +141,7 @@ export const BrandingBanner: React.FC<BrandingBannerProps> = ({
 
             <a
               href={`tel:${officialContact.hotline.replace(/\s+/g, '')}`}
-              className="px-3.5 py-1.5 bg-yellow-400 hover:bg-yellow-300 text-gray-900 rounded-xl font-bold text-xs shadow-xs transition-transform active:scale-95 flex items-center gap-1.5"
+              className="px-3.5 py-1.5 bg-yellow-400 hover:bg-yellow-300 text-gray-900 rounded-xl font-bold text-xs shadow-xs transition-transform active:scale-95 flex items-center gap-1.5 whitespace-nowrap"
               title={language === 'bn' ? 'হটলাইনে সরাসরি যোগাযোগ' : 'Call Hotline'}
             >
               <Phone className="w-3.5 h-3.5 text-gray-900" />

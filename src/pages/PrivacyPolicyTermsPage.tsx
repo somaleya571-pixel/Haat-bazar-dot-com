@@ -25,6 +25,7 @@ import {
   savePrivacyPreferences,
   buildCustomerDataExportPayload,
 } from '../utils/privacyPreferences';
+import { formatCurrency, formatLocalizedNumber } from '../utils/pricing';
 
 type PrivacyTabId = 'settings' | 'privacy' | 'terms' | 'security';
 
@@ -89,12 +90,19 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
     savedItems,
     officialContact,
     websiteSettings,
+    couriers,
     setSearchQuery,
     showToast,
     logout,
   } = useShop();
 
   const isBn = language === 'bn';
+  const primaryCourier = couriers.find((c) => c.isActive) || couriers[0];
+  const insideRate = primaryCourier?.insideDhakaRate ?? 60;
+  const outsideRate = primaryCourier?.outsideDhakaRate ?? 120;
+  const freeDeliveryEnabled = websiteSettings.freeDeliveryEnabled !== false;
+  const freeThreshold = websiteSettings.freeDeliveryThreshold ?? 1000;
+  const cancelHours = websiteSettings.orderCancellationHours ?? 12;
 
   const [activeTab, setActiveTab] = useState<PrivacyTabId>('settings');
   const [prefs, setPrefs] = useState<CustomerPrivacyPreferences>(() =>
@@ -804,8 +812,8 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
               </li>
               <li>
                 {isBn
-                  ? 'বাতিলকরণ: অর্ডার ‘Shipped’ হওয়ার আগে পর্যন্ত কাস্টমার কোনো চার্জ ছাড়াই অর্ডার বাতিল করতে পারেন।'
-                  : 'Cancellations: Customers may cancel any order free of charge before it reaches the Shipped stage.'}
+                  ? `বাতিলকরণ: অর্ডার প্লেস করার ${formatLocalizedNumber(cancelHours, 'bn')} ঘণ্টার মধ্যে এবং ‘Shipped’ হওয়ার আগে পর্যন্ত কাস্টমার কোনো চার্জ ছাড়াই অর্ডার বাতিল বা ডিলিট করতে পারেন।`
+                  : `Cancellations: Customers may cancel or delete any order free of charge within ${cancelHours} hours of placement and before it reaches the Shipped stage.`}
               </li>
             </ul>
           </section>
@@ -816,8 +824,12 @@ export const PrivacyPolicyTermsPage: React.FC = () => {
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
               {isBn
-                ? 'ঢাকা সিটিতে ডেলিভারি চার্জ ৬০ টাকা (১–২ দিন) এবং ঢাকার বাইরে ১২০ টাকা (২–৩ দিন)। ৳১,০০০+ অর্ডারে ফ্রি ডেলিভারি প্রযোজ্য হতে পারে। ক্ষতিগ্রস্ত, মেয়াদোত্তীর্ণ বা ভুল পণ্য পেলে ডেলিভারির ৭ দিনের মধ্যে ফ্রি রিটার্ন এবং ২৪ ঘণ্টার মধ্যে বিকাশ/নগদ রিফান্ড করা হয়।'
-                : 'Inside Dhaka delivery is ৳60 (1–2 days) and outside Dhaka is ৳120 (2–3 days). Damaged, expired, or incorrect items are eligible for free 7-day return and 24-hour refund via bKash or Nagad.'}
+                ? freeDeliveryEnabled
+                  ? `ঢাকা সিটিতে প্রারম্ভিক ডেলিভারি চার্জ ${formatCurrency(insideRate, 'bn')} (১–২ দিন) এবং ঢাকার বাইরে ${formatCurrency(outsideRate, 'bn')} (২–৩ দিন)। ${formatCurrency(freeThreshold, 'bn')}+ অর্ডারে ফ্রি ডেলিভারি প্রযোজ্য হতে পারে। ক্ষতিগ্রস্ত, মেয়াদোত্তীর্ণ বা ভুল পণ্য পেলে ডেলিভারির ৭ দিনের মধ্যে ফ্রি রিটার্ন এবং ২৪ ঘণ্টার মধ্যে বিকাশ/নগদ রিফান্ড করা হয়।`
+                  : `ঢাকা সিটিতে প্রারম্ভিক ডেলিভারি চার্জ ${formatCurrency(insideRate, 'bn')} (১–২ দিন) এবং ঢাকার বাইরে ${formatCurrency(outsideRate, 'bn')} (২–৩ দিন)। ফ্রি ডেলিভারি অফারযুক্ত নির্দিষ্ট পণ্যে শূন্য ডেলিভারি চার্জ প্রযোজ্য। ক্ষতিগ্রস্ত, মেয়াদোত্তীর্ণ বা ভুল পণ্য পেলে ডেলিভারির ৭ দিনের মধ্যে ফ্রি রিটার্ন এবং ২৪ ঘণ্টার মধ্যে বিকাশ/নগদ রিফান্ড করা হয়।`
+                : freeDeliveryEnabled
+                  ? `Inside Dhaka delivery starts at ${formatCurrency(insideRate, 'en')} (1–2 days) and outside Dhaka at ${formatCurrency(outsideRate, 'en')} (2–3 days). Orders above ${formatCurrency(freeThreshold, 'en')} may qualify for free delivery. Damaged, expired, or incorrect items are eligible for free 7-day return and 24-hour refund via bKash or Nagad.`
+                  : `Inside Dhaka delivery starts at ${formatCurrency(insideRate, 'en')} (1–2 days) and outside Dhaka at ${formatCurrency(outsideRate, 'en')} (2–3 days). Eligible free-delivery products ship at zero delivery charge. Damaged, expired, or incorrect items are eligible for free 7-day return and 24-hour refund via bKash or Nagad.`}
             </p>
           </section>
 

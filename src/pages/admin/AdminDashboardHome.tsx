@@ -282,36 +282,38 @@ export const AdminDashboardHome: React.FC = () => {
         </div>
       </section>
 
-      {/* Responsive Multi-Column Grid: 1 column on narrow mobile, 2 on small/tablet, 3 on desktop */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-        {dashboardCards.map((card) => {
+      {/* Compact 3x3 Grid: Strictly 3 items per line across 3 rows (9 items total) */}
+      <section className="grid grid-cols-3 gap-2 sm:gap-3">
+        {dashboardCards.slice(0, 9).map((card) => {
           const Icon = card.icon;
           return (
             <button
               key={card.id}
               type="button"
               onClick={() => setAdminTab(card.target)}
-              className="text-left p-3 sm:p-4 rounded-2xl bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] hover:border-[#006B35] dark:hover:border-emerald-500 transition-colors cursor-pointer group flex flex-col justify-between gap-2.5 sm:gap-3 shadow-xs min-h-[116px] sm:min-h-[126px]"
+              className="text-left p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] hover:border-[#006B35] dark:hover:border-emerald-500 transition-colors cursor-pointer group flex flex-col justify-between gap-2 shadow-2xs min-w-0"
             >
-              <div className="flex items-start justify-between gap-2 sm:gap-3 w-full">
-                <div className="min-w-0">
-                  <span className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 block truncate">
+              <div className="flex items-start justify-between gap-1.5 sm:gap-2.5 w-full min-w-0">
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 block truncate">
                     {card.title}
                   </span>
-                  <span className="text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight mt-0.5 block">
+                  <span className="text-sm sm:text-lg lg:text-xl font-bold text-slate-900 dark:text-slate-100 tabular-nums tracking-tight mt-0.5 block truncate">
                     {card.value}
                   </span>
                 </div>
-                <div className={`p-1.5 sm:p-2 rounded-xl shrink-0 ${card.iconBg}`}>
+                <div className={`p-1 sm:p-1.5 rounded-lg sm:rounded-xl shrink-0 ${card.iconBg}`}>
                   <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-[#27392c] flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 w-full text-[10px] sm:text-[11px]">
-                <span className="text-slate-500 dark:text-slate-400 truncate max-w-full">{card.meta}</span>
-                <span className="inline-flex items-center gap-1 font-bold text-[#006B35] dark:text-emerald-400 shrink-0 whitespace-nowrap ml-auto">
-                  <span>{card.actionLabel}</span>
-                  <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+              <div className="pt-1.5 border-t border-slate-100 dark:border-[#27392c] flex items-center justify-between gap-1 w-full text-[10px] sm:text-[11px] min-w-0">
+                <span className="hidden md:block text-slate-500 dark:text-slate-400 truncate">
+                  {card.meta}
+                </span>
+                <span className="inline-flex items-center gap-0.5 sm:gap-1 font-bold text-[#006B35] dark:text-emerald-400 shrink-0 whitespace-nowrap md:ml-auto max-w-full truncate">
+                  <span className="truncate">{card.actionLabel}</span>
+                  <ArrowRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 group-hover:translate-x-0.5 transition-transform" />
                 </span>
               </div>
             </button>

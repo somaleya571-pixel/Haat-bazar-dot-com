@@ -1,55 +1,31 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useShop } from '../../context/ShopContext';
 import { BrandLogo } from '../../components/BrandLogo';
-import { 
-  Globe, 
-  Image as ImageIcon, 
-  Megaphone, 
-  FileText, 
+import {
+  Globe,
+  Image as ImageIcon,
+  FileText,
   CheckCircle,
-  Truck,
-  Clock
+  Clock,
 } from 'lucide-react';
 import { CloudinaryImageUploader } from '../../components/CloudinaryImageUploader';
 import { FormFooter } from '../../components/FormFooter';
-import { formatCurrency, formatLocalizedNumber } from '../../utils/pricing';
+import { formatLocalizedNumber } from '../../utils/pricing';
 
 export const AdminWebsitePage: React.FC = () => {
   const { websiteSettings, updateWebsiteSettings, adminLanguage, showToast } = useShop();
 
-  const [activeTab, setActiveTab] = useState<'branding' | 'announcement' | 'banners' | 'policies'>('branding');
+  const [activeTab, setActiveTab] = useState<'branding' | 'banners' | 'policies'>('branding');
 
   // Branding
   const [logoUrl, setLogoUrl] = useState(websiteSettings.logoUrl);
   const [footerNotice, setFooterNotice] = useState(websiteSettings.footerNotice);
-  const isBrandingDirty = logoUrl !== websiteSettings.logoUrl || footerNotice !== websiteSettings.footerNotice;
+  const isBrandingDirty =
+    logoUrl !== websiteSettings.logoUrl || footerNotice !== websiteSettings.footerNotice;
   const handleClearBranding = () => {
     setLogoUrl(websiteSettings.logoUrl);
     setFooterNotice(websiteSettings.footerNotice);
     showToast('ব্র্যান্ডিং সেটিংস রিসেট করা হয়েছে');
-  };
-
-  // Announcement, Free Delivery & Order Cancellation Rules
-  const [announcementActive, setAnnouncementActive] = useState(websiteSettings.announcementActive);
-  const [announcementText, setAnnouncementText] = useState(websiteSettings.announcementText);
-  const [freeDeliveryEnabled, setFreeDeliveryEnabled] = useState(websiteSettings.freeDeliveryEnabled !== false);
-  const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState(websiteSettings.freeDeliveryThreshold);
-  const [orderCancellationHours, setOrderCancellationHours] = useState(websiteSettings.orderCancellationHours ?? 12);
-
-  const isAnnouncementDirty =
-    announcementActive !== websiteSettings.announcementActive ||
-    announcementText !== websiteSettings.announcementText ||
-    freeDeliveryEnabled !== (websiteSettings.freeDeliveryEnabled !== false) ||
-    Number(freeDeliveryThreshold) !== Number(websiteSettings.freeDeliveryThreshold) ||
-    Number(orderCancellationHours) !== Number(websiteSettings.orderCancellationHours ?? 12);
-
-  const handleClearAnnouncement = () => {
-    setAnnouncementActive(websiteSettings.announcementActive);
-    setAnnouncementText(websiteSettings.announcementText);
-    setFreeDeliveryEnabled(websiteSettings.freeDeliveryEnabled !== false);
-    setFreeDeliveryThreshold(websiteSettings.freeDeliveryThreshold);
-    setOrderCancellationHours(websiteSettings.orderCancellationHours ?? 12);
-    showToast('ডেলিভারি ও অর্ডার সেটিংস রিসেট করা হয়েছে');
   };
 
   // Banners
@@ -60,16 +36,22 @@ export const AdminWebsitePage: React.FC = () => {
     showToast('ব্যানার সেটিংস রিসেট করা হয়েছে');
   };
 
-  // Policies
+  // Policies & Order Cancellation Rules
   const [termsContent, setTermsContent] = useState(websiteSettings.termsContent);
   const [privacyContent, setPrivacyContent] = useState(websiteSettings.privacyContent);
+  const [orderCancellationHours, setOrderCancellationHours] = useState(
+    websiteSettings.orderCancellationHours ?? 12
+  );
   const isPoliciesDirty =
     termsContent !== websiteSettings.termsContent ||
-    privacyContent !== websiteSettings.privacyContent;
+    privacyContent !== websiteSettings.privacyContent ||
+    Number(orderCancellationHours) !== Number(websiteSettings.orderCancellationHours ?? 12);
+
   const handleClearPolicies = () => {
     setTermsContent(websiteSettings.termsContent);
     setPrivacyContent(websiteSettings.privacyContent);
-    showToast('পলিসি সেটিংস রিসেট করা হয়েছে');
+    setOrderCancellationHours(websiteSettings.orderCancellationHours ?? 12);
+    showToast('পলিসি ও অর্ডার নীতিমালা রিসেট করা হয়েছে');
   };
 
   // Keep form fields aligned when websiteSettings syncs from Firestore
@@ -78,14 +60,6 @@ export const AdminWebsitePage: React.FC = () => {
     const prev = lastSyncedSettingsRef.current;
     if (logoUrl === prev.logoUrl) setLogoUrl(websiteSettings.logoUrl);
     if (footerNotice === prev.footerNotice) setFooterNotice(websiteSettings.footerNotice);
-    if (announcementActive === prev.announcementActive) setAnnouncementActive(websiteSettings.announcementActive);
-    if (announcementText === prev.announcementText) setAnnouncementText(websiteSettings.announcementText);
-    if (freeDeliveryEnabled === (prev.freeDeliveryEnabled !== false)) {
-      setFreeDeliveryEnabled(websiteSettings.freeDeliveryEnabled !== false);
-    }
-    if (Number(freeDeliveryThreshold) === Number(prev.freeDeliveryThreshold)) {
-      setFreeDeliveryThreshold(websiteSettings.freeDeliveryThreshold);
-    }
     if (Number(orderCancellationHours) === Number(prev.orderCancellationHours ?? 12)) {
       setOrderCancellationHours(websiteSettings.orderCancellationHours ?? 12);
     }
@@ -98,132 +72,116 @@ export const AdminWebsitePage: React.FC = () => {
   const handleSaveBranding = (e: React.FormEvent) => {
     e.preventDefault();
     updateWebsiteSettings({
-      logoUrl,
-      footerNotice
+      logoUrl: logoUrl.trim() || '/assets/haat_bazar_official_logo.png',
+      footerNotice,
     });
-    showToast('Branding and logo settings saved! Customer panel updated.');
-  };
-
-  const handleSaveAnnouncement = (e: React.FormEvent) => {
-    e.preventDefault();
-    const safeThreshold = Math.max(0, Number(freeDeliveryThreshold) || 0);
-    const safeCancelHours = Math.max(0, Number(orderCancellationHours) || 0);
-    updateWebsiteSettings({
-      announcementActive,
-      announcementText,
-      freeDeliveryEnabled,
-      freeDeliveryThreshold: safeThreshold,
-      orderCancellationHours: safeCancelHours,
-    });
-    showToast('অ্যানাউন্সমেন্ট, ফ্রি ডেলিভারি ও অর্ডার বাতিল নীতিমালা সংরক্ষণ করা হয়েছে!');
+    showToast('ব্র্যান্ড ও লোগো সেটিংস সংরক্ষণ করা হয়েছে!');
   };
 
   const handleSaveBanners = (e: React.FormEvent) => {
     e.preventDefault();
-    updateWebsiteSettings({ heroBannerUrl });
-    showToast('Hero banner updated!');
+    updateWebsiteSettings({
+      heroBannerUrl: heroBannerUrl.trim() || '/assets/haat_bazar_banner.png',
+    });
+    showToast('হোমপেজ ব্যানার আপডেট করা হয়েছে!');
   };
 
   const handleSavePolicies = (e: React.FormEvent) => {
     e.preventDefault();
+    const safeCancelHours = Math.max(0, Number(orderCancellationHours) || 0);
     updateWebsiteSettings({
       termsContent,
-      privacyContent
+      privacyContent,
+      orderCancellationHours: safeCancelHours,
     });
-    showToast('Legal terms & privacy guidelines saved!');
+    showToast('লিগ্যাল নীতিমালা ও অর্ডার বাতিল সময়সীমা সংরক্ষণ করা হয়েছে!');
   };
 
   return (
     <div className="space-y-6 viewport-padding-safe pb-28 sm:pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white dark:bg-[#141f17] p-5 rounded-2xl border border-slate-200 dark:border-[#27392c] shadow-sm">
         <div>
-          <h1 className="text-2xl font-bold text-[#17231B] flex items-center gap-2">
-            <Globe className="w-6 h-6 text-[#006B35]" />
-            Website & Content Management
+          <h1 className="text-xl sm:text-2xl font-bold text-[#17231B] dark:text-slate-100 flex items-center gap-2">
+            <Globe className="w-6 h-6 text-[#006B35] dark:text-emerald-400" />
+            <span>ওয়েবসাইট ও ব্র্যান্ডিং ব্যবস্থাপনা (Website & Content)</span>
           </h1>
-          <p className="text-sm text-[#64748B] mt-0.5">
-            Manage your official replaceable logo, homepage hero banners, live announcement bar, and policies.
+          <p className="text-xs sm:text-sm text-[#64748B] dark:text-slate-400 mt-0.5">
+            অফিশিয়াল লোগো, হোমপেজ ব্যানার, এবং লিগ্যাল ও অর্ডার নীতিমালা নিয়ন্ত্রণ করুন (অ্যানাউন্সমেন্ট ও ফ্রি ডেলিভারি সেটিংস কুরিয়ার ও ডেলিভারি সেকশনে)।
           </p>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-slate-200 pb-2 flex-wrap">
+      <div className="flex gap-2 border-b border-slate-200 dark:border-[#27392c] pb-2 flex-wrap">
         <button
+          type="button"
           onClick={() => setActiveTab('branding')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 ${
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer ${
             activeTab === 'branding'
               ? 'bg-[#006B35] text-white shadow-xs'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              : 'bg-white dark:bg-[#141f17] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a271e] border border-slate-200 dark:border-[#27392c]'
           }`}
         >
           <ImageIcon className="w-4 h-4" />
-          Logo & Branding Identity
+          <span>লোগো ও ব্র্যান্ডিং (Logo & Branding)</span>
         </button>
         <button
-          onClick={() => setActiveTab('announcement')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 ${
-            activeTab === 'announcement'
-              ? 'bg-[#006B35] text-white shadow-xs'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-          }`}
-        >
-          <Megaphone className="w-4 h-4" />
-          Announcement, Free Delivery & Order Rules
-        </button>
-        <button
+          type="button"
           onClick={() => setActiveTab('banners')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 ${
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer ${
             activeTab === 'banners'
               ? 'bg-[#006B35] text-white shadow-xs'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              : 'bg-white dark:bg-[#141f17] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a271e] border border-slate-200 dark:border-[#27392c]'
           }`}
         >
           <Globe className="w-4 h-4" />
-          Homepage Hero Banner
+          <span>হোমপেজ ব্যানার (Hero Banner)</span>
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('policies')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 ${
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer ${
             activeTab === 'policies'
               ? 'bg-[#006B35] text-white shadow-xs'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              : 'bg-white dark:bg-[#141f17] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a271e] border border-slate-200 dark:border-[#27392c]'
           }`}
         >
           <FileText className="w-4 h-4" />
-          Returns & Legal Policies
+          <span>শর্তাবলী ও অর্ডার নীতিমালা (Policies & Rules)</span>
         </button>
       </div>
 
       {/* Tab 1: Branding & Replaceable Logo */}
       {activeTab === 'branding' && (
         <form onSubmit={handleSaveBranding} className="space-y-6">
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
+          <div className="bg-white dark:bg-[#141f17] p-6 rounded-2xl border border-slate-200 dark:border-[#27392c] shadow-sm space-y-6">
             <div>
-              <h2 className="font-bold text-[#17231B] text-base">Replaceable Logo Component</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                The logo component is fully decoupled and dynamic. Enter any uploaded image URL or keep default official Haat Bazar identity.
+              <h2 className="font-bold text-[#17231B] dark:text-slate-100 text-base">
+                অফিশিয়াল লোগো ও ব্র্যান্ড পরিচয় (Haatbazar.com Identity)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                আপডেট করা লোগো কাস্টমার হেডার, নেভিগেশন মেনু, অ্যাডমিন ড্যাশবোর্ড ও অর্ডার ইনভয়েসে তাৎক্ষণিকভাবে প্রদর্শিত হবে।
               </p>
             </div>
 
             {/* Live Preview Box */}
-            <div className="p-6 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="p-6 bg-slate-50 dark:bg-[#1a271e] rounded-2xl border border-slate-200 dark:border-[#27392c] flex flex-col md:flex-row items-center justify-between gap-6">
               <div>
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2">
-                  Live Logo Preview (Header & Navigation):
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-2">
+                  লাইভ লোগো প্রিভিউ (Header & Navigation):
                 </span>
-                <div className="bg-white p-4 rounded-xl border border-slate-200 inline-block shadow-xs">
+                <div className="bg-white dark:bg-[#141f17] p-4 rounded-xl border border-slate-200 dark:border-[#27392c] inline-block shadow-xs">
                   <BrandLogo size="lg" showSlogan={true} />
                 </div>
               </div>
 
-              <div className="text-xs text-slate-500 space-y-1 max-w-sm">
-                <div className="flex items-center gap-1.5 font-bold text-[#006B35]">
+              <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1 max-w-sm">
+                <div className="flex items-center gap-1.5 font-bold text-[#006B35] dark:text-emerald-400">
                   <CheckCircle className="w-4 h-4" /> Synchronized Across All Pages
                 </div>
                 <p>
-                  Any updates here immediately take effect on the customer storefront header, navigation drawer, admin panel sidebar, and invoice printouts.
+                  যে কোনো পরিবর্তন করলে সম্পূর্ণ প্ল্যাটফর্মের লোগো ও ব্র্যান্ড নোটিশ রিয়েল-টাইমে হালনাগাদ হয়ে যাবে।
                 </p>
               </div>
             </div>
@@ -241,49 +199,48 @@ export const AdminWebsitePage: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                   Logo Asset URL / Path
                 </label>
                 <input
                   type="text"
                   value={logoUrl}
                   onChange={(e) => setLogoUrl(e.target.value)}
-                  placeholder="/assets/official_haat_bazar_logo.png"
-                  className="w-full px-3 py-2 border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#006B35]"
+                  placeholder="/assets/haat_bazar_official_logo.png"
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-white rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#006B35]"
                 />
                 <div className="flex gap-2 mt-2">
                   <button
                     type="button"
                     onClick={() => setLogoUrl('/assets/haat_bazar_official_logo.png')}
-                    className="text-[11px] text-[#006B35] font-semibold hover:underline cursor-pointer"
+                    className="text-[11px] text-[#006B35] dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
                   >
-                    Reset to Official Logo
+                    অফিশিয়াল লোগো রিসেট
                   </button>
                   <span className="text-slate-300">•</span>
                   <button
                     type="button"
-                    onClick={() => setLogoUrl('/assets/aistudio/Bangladeshi_Marketplace_Grocery_Banner_af4d101b.png')}
-                    className="text-[11px] text-[#006B35] font-semibold hover:underline cursor-pointer"
+                    onClick={() => setLogoUrl('/assets/haat_bazar_logo.png')}
+                    className="text-[11px] text-[#006B35] dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
                   >
-                    Use Full Banner Header
+                    ব্যাকআপ স্টোর লোগো ব্যবহার করুন
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                   Footer Brand Notice
                 </label>
                 <input
                   type="text"
                   value={footerNotice}
                   onChange={(e) => setFooterNotice(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
+                  className="w-full px-3 py-2 border border-slate-200 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-white rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
                 />
               </div>
             </div>
 
-            {/* Dynamic Form Footer */}
             <FormFooter
               onClear={handleClearBranding}
               isDirty={isBrandingDirty}
@@ -294,192 +251,54 @@ export const AdminWebsitePage: React.FC = () => {
         </form>
       )}
 
-      {/* Tab 2: Announcement, Free Delivery & Order Rules */}
-      {activeTab === 'announcement' && (
-        <form onSubmit={handleSaveAnnouncement} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="font-bold text-[#17231B] text-base">Top Announcement Bar</h2>
-              <p className="text-xs text-slate-500">
-                Display promo ticker at the very top of the customer storefront.
-              </p>
-            </div>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <span className="text-xs font-semibold text-slate-600">
-                {announcementActive ? 'Active' : 'Hidden'}
-              </span>
-              <input
-                type="checkbox"
-                checked={announcementActive}
-                onChange={(e) => setAnnouncementActive(e.target.checked)}
-                className="w-5 h-5 accent-[#006B35] rounded cursor-pointer"
-              />
-            </label>
-          </div>
-
-          <div className="space-y-5">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Announcement Text (Bengali / English)
-              </label>
-              <input
-                type="text"
-                value={announcementText}
-                onChange={(e) => setAnnouncementText(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
-              />
-            </div>
-
-            {/* Global Free Delivery Settings Card */}
-            <div className="p-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <div className="p-2 rounded-xl bg-emerald-100 text-[#006B35] shrink-0">
-                    <Truck className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-[#17231B]">
-                      বৈশ্বিক ফ্রি ডেলিভারি (Global Free Delivery Toggle)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      চালু থাকলে নির্ধারিত সর্বনিম্ন অর্ডার পরিমাণের ওপর সারাদেশে ফ্রি ডেলিভারি কার্যকর হবে। বন্ধ থাকলে শুধুমাত্র স্বতন্ত্র ফ্রি-ডেলিভারি পণ্য ছাড়া বাকি পণ্যে ডেলিভারি চার্জ প্রযোজ্য হবে।
-                    </p>
-                  </div>
-                </div>
-
-                <label className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 cursor-pointer shrink-0">
-                  <input
-                    type="checkbox"
-                    checked={freeDeliveryEnabled}
-                    onChange={(e) => setFreeDeliveryEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-[#006B35] rounded cursor-pointer"
-                  />
-                  <span className={`text-xs font-bold ${freeDeliveryEnabled ? 'text-[#006B35]' : 'text-slate-500'}`}>
-                    {freeDeliveryEnabled ? 'চালু (Enabled)' : 'বন্ধ (Disabled)'}
-                  </span>
-                </label>
-              </div>
-
-              <div className={!freeDeliveryEnabled ? 'opacity-60' : ''}>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  ফ্রি ডেলিভারির সর্বনিম্ন অর্ডার পরিমাণ — Minimum Order Amount (৳)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={freeDeliveryThreshold}
-                  onChange={(e) => setFreeDeliveryThreshold(Number(e.target.value))}
-                  disabled={!freeDeliveryEnabled}
-                  className="w-full max-w-xs px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#006B35] disabled:bg-slate-100"
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {freeDeliveryEnabled
-                    ? `কার্টের উপমোট ${formatCurrency(freeDeliveryThreshold, adminLanguage)} বা তার বেশি হলে কাস্টমাররা ১০০% ফ্রি ডেলিভারি পাবেন।`
-                    : 'বৈশ্বিক ফ্রি ডেলিভারি বর্তমানে বন্ধ আছে — শুধুমাত্র স্বতন্ত্র ফ্রি ডেলিভারি পণ্যেই ফ্রি ডেলিভারি প্রযোজ্য হবে।'}
-                </p>
-              </div>
-            </div>
-
-            {/* Configurable Order Cancellation & Deletion Time Limit */}
-            <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
-              <div className="flex items-start gap-2.5">
-                <div className="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0">
-                  <Clock className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm text-[#17231B]">
-                    কাস্টমার অর্ডার বাতিল ও ডিলিট সময়সীমা (Order Cancellation Window)
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    অর্ডার কনফার্ম করার পরও কাস্টমার কত ঘণ্টার মধ্যে অর্ডার বাতিল বা স্থায়ীভাবে ডিলিট করতে পারবেন তা নির্ধারণ করুন (ডিফল্ট: ১২ ঘণ্টা)।
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="0"
-                    max="168"
-                    step="1"
-                    value={orderCancellationHours}
-                    onChange={(e) => setOrderCancellationHours(Math.max(0, Number(e.target.value)))}
-                    className="w-28 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#006B35]"
-                  />
-                  <span className="text-xs font-bold text-slate-600">ঘণ্টা (Hours)</span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[3, 4, 6, 10, 12, 24].map((hrs) => (
-                    <button
-                      key={hrs}
-                      type="button"
-                      onClick={() => setOrderCancellationHours(hrs)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                        Number(orderCancellationHours) === hrs
-                          ? 'bg-[#006B35] text-white border-[#006B35]'
-                          : 'bg-white text-slate-600 border-slate-200 hover:border-[#006B35]'
-                      }`}
-                    >
-                      {formatLocalizedNumber(hrs, adminLanguage)} ঘণ্টা
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-500">
-                বর্তমান সেটিং: অর্ডার প্লেস করার পরবর্তী{' '}
-                <strong>{formatLocalizedNumber(orderCancellationHours, adminLanguage)} ঘণ্টা</strong> পর্যন্ত কাস্টমার অর্ডার বাতিল/ডিলিট করতে পারবেন। সময়সীমা পার হলে বা ডেলিভার্ড হলে বাতিল/ডিলিট বন্ধ হয়ে যাবে।
-              </p>
-            </div>
-          </div>
-
-          {/* Dynamic Form Footer */}
-          <FormFooter
-            onClear={handleClearAnnouncement}
-            isDirty={isAnnouncementDirty}
-            saveText="সেটিংস সংরক্ষণ করুন (Save)"
-            clearText="রিসেট করুন (Clear)"
-          />
-        </form>
-      )}
-
-      {/* Tab 3: Banners */}
+      {/* Tab 2: Banners */}
       {activeTab === 'banners' && (
-        <form onSubmit={handleSaveBanners} className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-slate-200 dark:border-gray-800 shadow-sm space-y-6">
+        <form
+          onSubmit={handleSaveBanners}
+          className="bg-white dark:bg-[#141f17] p-6 rounded-2xl border border-slate-200 dark:border-[#27392c] shadow-sm space-y-6"
+        >
           <div>
-            <h2 className="font-bold text-[#17231B] dark:text-white text-base">Homepage Hero Banner</h2>
-            <p className="text-xs text-slate-500 dark:text-gray-400">
-              Control the main hero banner displayed on the customer landing page.
+            <h2 className="font-bold text-[#17231B] dark:text-white text-base">
+              হোমপেজ ও অ্যাডমিন হিরো ব্যানার (Official Haatbazar.com Banner)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              স্টোরফ্রন্ট ও অ্যাডমিন প্যানেলের উপরের ব্যানার ছবি পরিবর্তন বা রিসেট করুন।
             </p>
           </div>
 
-          {/* Cloudinary Direct Banner Upload */}
           <div className="pt-1">
             <CloudinaryImageUploader
               label="হিরো ব্যানার আপলোড (Cloudinary Direct Banner Upload)"
               currentImageUrl={heroBannerUrl}
               onImageUploaded={(url) => setHeroBannerUrl(url)}
               aspectRatio="banner"
-              helperText="সরাসরি Cloudinary ক্লাউডে হোমপেজের প্রশস্ত হিরো ব্যানার আপলোড করুন।"
+              helperText="সরাসরি Cloudinary ক্লাউডে হাটবাজারের প্রশস্ত হিরো ব্যানার আপলোড করুন।"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1">Hero Banner Image URL</label>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+              Hero Banner Image URL
+            </label>
             <input
               type="text"
               value={heroBannerUrl}
               onChange={(e) => setHeroBannerUrl(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-white rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#006B35]"
             />
+            <button
+              type="button"
+              onClick={() => setHeroBannerUrl('/assets/haat_bazar_banner.png')}
+              className="text-[11px] text-[#006B35] dark:text-emerald-400 font-semibold hover:underline cursor-pointer mt-2"
+            >
+              অফিশিয়াল ব্যানারে ফিরিয়ে নিন (/assets/haat_bazar_banner.png)
+            </button>
           </div>
 
-          <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-gray-700 shadow-2xs">
+          <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-[#27392c] shadow-2xs">
             <img src={heroBannerUrl} alt="Hero Banner" className="w-full h-48 sm:h-64 object-cover" />
           </div>
 
-          {/* Dynamic Form Footer */}
           <FormFooter
             onClear={handleClearBanner}
             isDirty={isBannerDirty}
@@ -489,37 +308,98 @@ export const AdminWebsitePage: React.FC = () => {
         </form>
       )}
 
-      {/* Tab 4: Policies */}
+      {/* Tab 3: Policies & Order Cancellation Rules */}
       {activeTab === 'policies' && (
-        <form onSubmit={handleSavePolicies} className="bg-white dark:bg-gray-900 p-6 rounded-2xl border border-slate-200 dark:border-gray-800 shadow-sm space-y-6">
+        <form
+          onSubmit={handleSavePolicies}
+          className="bg-white dark:bg-[#141f17] p-6 rounded-2xl border border-slate-200 dark:border-[#27392c] shadow-sm space-y-6"
+        >
           <div>
-            <h2 className="font-bold text-[#17231B] dark:text-white text-base">Legal Policies & Terms of Service</h2>
-            <p className="text-xs text-slate-500 dark:text-gray-400">
-              Define customer satisfaction policies, terms of service, and privacy notices.
+            <h2 className="font-bold text-[#17231B] dark:text-white text-base">
+              ব্যবহারের শর্তাবলী, গোপনীয়তা ও অর্ডার বাতিল নীতিমালা
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              লিগ্যাল পলিসি টেক্সট ও কাস্টমারের অর্ডার বাতিল/ডিলিট সময়সীমা নির্ধারণ করুন।
+            </p>
+          </div>
+
+          {/* Configurable Order Cancellation & Deletion Time Limit */}
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#27392c] bg-slate-50/70 dark:bg-[#1a271e] space-y-3">
+            <div className="flex items-start gap-2.5">
+              <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 shrink-0">
+                <Clock className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-[#17231B] dark:text-slate-100">
+                  কাস্টমার অর্ডার বাতিল ও ডিলিট সময়সীমা (Order Cancellation Window)
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  অর্ডার কনফার্ম করার পর কাস্টমার কত ঘণ্টার মধ্যে অর্ডার বাতিল বা স্থায়ীভাবে ডিলিট করতে পারবেন তা নির্ধারণ করুন (ডিফল্ট: ১২ ঘণ্টা)।
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  max="168"
+                  step="1"
+                  value={orderCancellationHours}
+                  onChange={(e) => setOrderCancellationHours(Math.max(0, Number(e.target.value)))}
+                  className="w-28 px-3 py-2 bg-white dark:bg-[#141f17] border border-slate-200 dark:border-[#27392c] text-slate-900 dark:text-slate-100 rounded-lg text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#006B35]"
+                />
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">ঘণ্টা (Hours)</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[3, 4, 6, 10, 12, 24].map((hrs) => (
+                  <button
+                    key={hrs}
+                    type="button"
+                    onClick={() => setOrderCancellationHours(hrs)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      Number(orderCancellationHours) === hrs
+                        ? 'bg-[#006B35] text-white border-[#006B35]'
+                        : 'bg-white dark:bg-[#141f17] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#27392c] hover:border-[#006B35]'
+                    }`}
+                  >
+                    {formatLocalizedNumber(hrs, adminLanguage)} ঘণ্টা
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              বর্তমান সেটিং: অর্ডার প্লেস করার পরবর্তী{' '}
+              <strong>{formatLocalizedNumber(orderCancellationHours, adminLanguage)} ঘণ্টা</strong> পর্যন্ত কাস্টমার অর্ডার বাতিল/ডিলিট করতে পারবেন।
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1">Terms & Conditions Content</label>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+              Terms & Conditions Content
+            </label>
             <textarea
               rows={5}
               value={termsContent}
               onChange={(e) => setTermsContent(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-white rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-gray-200 mb-1">Privacy Policy Notice Content</label>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+              Privacy Policy Notice Content
+            </label>
             <textarea
               rows={5}
               value={privacyContent}
               onChange={(e) => setPrivacyContent(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
+              className="w-full px-3 py-2 border border-slate-200 dark:border-[#27392c] bg-white dark:bg-[#1a271e] text-gray-900 dark:text-white rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#006B35]"
             />
           </div>
 
-          {/* Dynamic Form Footer */}
           <FormFooter
             onClear={handleClearPolicies}
             isDirty={isPoliciesDirty}

@@ -76,37 +76,37 @@ export const MyOrdersPage: React.FC = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'Delivered':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        return 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60';
       case 'Shipped':
       case 'Out for Delivery':
-        return 'bg-sky-100 text-sky-800 border-sky-200';
+        return 'bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/60';
       case 'Processing':
       case 'Confirmed':
       case 'Order Confirmed':
-        return 'bg-amber-100 text-amber-800 border-amber-200';
+        return 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60';
       case 'Cancelled':
-        return 'bg-rose-100 text-rose-800 border-rose-200';
+        return 'bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60';
       default:
-        return 'bg-gray-100 text-gray-800 border-gray-200';
+        return 'bg-gray-100 dark:bg-[#1a271e] text-gray-800 dark:text-slate-200 border-gray-200 dark:border-[#27392c]';
     }
   };
 
   return (
     <div className="space-y-6 pb-20">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-gray-200 pb-4">
+      <div className="flex items-center justify-between border-b border-gray-200 dark:border-[#27392c] pb-4">
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigateTo('home')}
-            className="p-2 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700"
+            className="p-2 rounded-full border border-gray-200 dark:border-[#27392c] hover:bg-gray-100 dark:hover:bg-[#1a271e] text-gray-700 dark:text-slate-200 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-gray-900">
+            <h1 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-slate-100">
               {language === 'bn' ? 'আমার অর্ডার সমূহ (My Orders)' : 'My Orders'}
             </h1>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-500 dark:text-slate-400">
               {language === 'bn' ? 'আপনার সকল অর্ডারের তালিকা ও অগ্রগতি ট্র্যাক করুন' : 'Track and review all previous purchases'}
             </p>
           </div>
@@ -114,10 +114,10 @@ export const MyOrdersPage: React.FC = () => {
 
         <button
           onClick={() => navigateTo('order-tracking')}
-          className="text-xs font-bold text-[#007A3D] bg-emerald-50 px-3 py-1.5 rounded-full border border-[#007A3D]/20 hover:bg-emerald-100 transition-colors flex items-center gap-1"
+          className="text-xs font-bold text-[#007A3D] dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 rounded-full border border-[#007A3D]/20 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors flex items-center gap-1 cursor-pointer"
         >
           <Truck className="w-3.5 h-3.5" />
-          <span>লাইভ ট্র্যাকার (Page 11)</span>
+          <span>লাইভ অর্ডার ট্র্যাকার</span>
         </button>
       </div>
 
@@ -128,7 +128,7 @@ export const MyOrdersPage: React.FC = () => {
           value={searchId}
           onChange={(e) => setSearchId(e.target.value)}
           placeholder="অর্ডার আইডি (যেমন: HB-2026-...) অথবা ফোন নম্বর দিয়ে খুঁজুন..."
-          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-300 text-xs bg-white focus:border-[#007A3D] outline-hidden"
+          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-300 dark:border-[#27392c] text-xs bg-white dark:bg-[#141f17] text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:border-[#007A3D] outline-hidden"
         />
         <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
       </div>
@@ -142,16 +142,16 @@ export const MyOrdersPage: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1.5 transition-all ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1.5 transition-all cursor-pointer ${
                 isSelected
                   ? 'bg-[#007A3D] text-white shadow-xs'
-                  : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300'
+                  : 'bg-white dark:bg-[#141f17] text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-[#27392c] hover:border-gray-300 dark:hover:border-emerald-700'
               }`}
             >
               <span>{language === 'bn' ? tab.labelBn : tab.labelEn}</span>
               <span
                 className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                  isSelected ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                  isSelected ? 'bg-white/20 text-white' : 'bg-gray-100 dark:bg-[#1a271e] text-gray-500 dark:text-slate-400'
                 }`}
               >
                 {formatLocalizedNumber(count, language)}
@@ -163,12 +163,12 @@ export const MyOrdersPage: React.FC = () => {
 
       {/* Orders List */}
       {filteredOrders.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-gray-200 p-12 text-center space-y-3">
-          <div className="w-14 h-14 rounded-full bg-gray-50 text-gray-400 mx-auto flex items-center justify-center">
+        <div className="bg-white dark:bg-[#141f17] rounded-3xl border border-gray-200 dark:border-[#27392c] p-12 text-center space-y-3">
+          <div className="w-14 h-14 rounded-full bg-gray-50 dark:bg-[#1a271e] text-gray-400 mx-auto flex items-center justify-center">
             <Package className="w-7 h-7" />
           </div>
-          <h3 className="font-bold text-gray-800 text-base">কোনো অর্ডার পাওয়া যায়নি</h3>
-          <p className="text-xs text-gray-500 max-w-sm mx-auto">
+          <h3 className="font-bold text-gray-800 dark:text-slate-100 text-base">কোনো অর্ডার পাওয়া যায়নি</h3>
+          <p className="text-xs text-gray-500 dark:text-slate-400 max-w-sm mx-auto">
             এই ফিল্টারে আপনার কোনো পূর্ববর্তী অর্ডার রেকর্ড নেই।
           </p>
         </div>
@@ -180,16 +180,16 @@ export const MyOrdersPage: React.FC = () => {
             return (
               <div
                 key={order.id}
-                className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-5 shadow-xs space-y-4 hover:border-[#007A3D]/40 transition-colors"
+                className="bg-white dark:bg-[#141f17] rounded-2xl border border-gray-200 dark:border-[#27392c] p-4 sm:p-5 shadow-xs space-y-4 hover:border-[#007A3D]/40 transition-colors"
               >
                 {/* Order Card Header */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 dark:border-[#27392c] pb-3">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-sm text-[#007A3D]">
+                    <span className="font-mono font-bold text-sm text-[#007A3D] dark:text-emerald-400">
                       {order.id}
                     </span>
                     <span className="text-xs text-gray-400">•</span>
-                    <span className="text-xs text-gray-500">{order.date}</span>
+                    <span className="text-xs text-gray-500 dark:text-slate-400">{order.date}</span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -197,8 +197,8 @@ export const MyOrdersPage: React.FC = () => {
                       <span
                         className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 ${
                           cancelStatus.isExpired
-                            ? 'bg-gray-100 text-gray-500 border-gray-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                            ? 'bg-gray-100 dark:bg-[#1a271e] text-gray-500 dark:text-slate-400 border-gray-200 dark:border-[#27392c]'
+                            : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
                         }`}
                       >
                         <Clock className="w-3 h-3" />
@@ -232,16 +232,16 @@ export const MyOrdersPage: React.FC = () => {
                         <img
                           src={item.image}
                           alt=""
-                          className="w-10 h-10 object-contain rounded-lg bg-gray-50 p-1 border border-gray-100"
+                          className="w-10 h-10 object-contain rounded-lg bg-gray-50 dark:bg-[#1a271e] p-1 border border-gray-100 dark:border-[#27392c]"
                         />
                         <div>
-                          <p className="font-semibold text-gray-900">{item.nameBn || item.name}</p>
-                          <span className="text-[11px] text-gray-400 tabular-nums">
+                          <p className="font-semibold text-gray-900 dark:text-slate-100">{item.nameBn || item.name}</p>
+                          <span className="text-[11px] text-gray-400 dark:text-slate-500 tabular-nums">
                             {formatLocalizedNumber(item.quantity, language)} x {formatCurrency(item.price, language)}
                           </span>
                         </div>
                       </div>
-                      <span className="font-bold text-gray-800">
+                      <span className="font-bold text-gray-800 dark:text-slate-200">
                         {formatCurrency(item.price * item.quantity, language)}
                       </span>
                     </div>
@@ -249,13 +249,13 @@ export const MyOrdersPage: React.FC = () => {
                 </div>
 
                 {/* Order Card Footer & Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100 dark:border-[#27392c]">
                   <div className="text-xs">
-                    <span className="text-gray-500">মোট মূল্য: </span>
-                    <strong className="text-sm font-black text-gray-900">
+                    <span className="text-gray-500 dark:text-slate-400">মোট মূল্য: </span>
+                    <strong className="text-sm font-black text-gray-900 dark:text-slate-100">
                       {formatCurrency(order.totalAmount, language)}
                     </strong>
-                    <span className="text-[11px] text-gray-400 ml-2">
+                    <span className="text-[11px] text-gray-400 dark:text-slate-500 ml-2">
                       ({order.paymentMethod})
                     </span>
                   </div>
@@ -271,7 +271,7 @@ export const MyOrdersPage: React.FC = () => {
 
                     <button
                       onClick={() => navigateTo('order-confirmation', { orderId: order.id })}
-                      className="px-3 py-1.5 border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 border border-gray-300 dark:border-[#27392c] hover:bg-gray-50 dark:hover:bg-[#1a271e] text-gray-700 dark:text-slate-200 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>রসিদ</span>
@@ -284,7 +284,7 @@ export const MyOrdersPage: React.FC = () => {
                           setCancelReason('ভুল পণ্য অর্ডার করেছিলাম');
                           setCustomReason('');
                         }}
-                        className="px-3 py-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                         title={
                           language === 'bn'
                             ? 'নির্ধারিত সময়সীমার মধ্যে অর্ডার বাতিল করুন'
@@ -299,7 +299,7 @@ export const MyOrdersPage: React.FC = () => {
                     {cancelStatus.canDelete && (
                       <button
                         onClick={() => setDeletingOrder(order)}
-                        className="px-3 py-1.5 border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 border border-rose-300 dark:border-rose-800/60 bg-white dark:bg-[#1a271e] hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                         title={
                           language === 'bn'
                             ? 'অর্ডার স্থায়ীভাবে ডিলিট করুন'
@@ -315,7 +315,7 @@ export const MyOrdersPage: React.FC = () => {
                       <>
                         <button
                           onClick={() => navigateTo('returns', { orderId: order.id })}
-                          className="px-3 py-1.5 border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                          className="px-3 py-1.5 border border-orange-200 dark:border-orange-800/60 bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-100 dark:hover:bg-orange-950/60 text-orange-700 dark:text-orange-300 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                           title="রিটার্ন আবেদন"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
@@ -326,7 +326,7 @@ export const MyOrdersPage: React.FC = () => {
                           onClick={() =>
                             navigateTo('reviews', { productId: order.items[0]?.productId })
                           }
-                          className="px-3 py-1.5 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                          className="px-3 py-1.5 border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                           title="রিভিউ দিন"
                         >
                           <Star className="w-3.5 h-3.5" />

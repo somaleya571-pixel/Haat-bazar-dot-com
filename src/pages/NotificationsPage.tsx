@@ -43,19 +43,19 @@ export const NotificationsPage: React.FC = () => {
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-20">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-gray-200 pb-4">
+      <div className="flex items-center justify-between border-b border-gray-200 dark:border-[#27392c] pb-4">
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigateTo('home')}
-            className="p-2 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700"
+            className="p-2 rounded-full border border-gray-200 dark:border-[#27392c] hover:bg-gray-100 dark:hover:bg-[#1a271e] text-gray-700 dark:text-slate-200 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-gray-900">
+            <h1 className="text-xl sm:text-2xl font-black text-gray-900 dark:text-slate-100">
               {language === 'bn' ? 'বিজ্ঞপ্তি ও আপডেট (Notifications)' : 'Notifications'}
             </h1>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-gray-500 dark:text-slate-400">
               {language === 'bn'
                 ? 'অর্ডার, ডেলিভারি স্ট্যাটাস ও বিশেষ মূল্যছাড়ের সর্বশেষ খবর'
                 : 'Order alerts, payment confirmations, and special offers'}
@@ -66,7 +66,7 @@ export const NotificationsPage: React.FC = () => {
         {notifications.some((n) => !n.isRead) && (
           <button
             onClick={markAllNotificationsRead}
-            className="text-xs font-bold text-[#007A3D] bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200 hover:bg-emerald-100 transition-colors flex items-center gap-1.5"
+            className="text-xs font-bold text-[#007A3D] dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <CheckCheck className="w-3.5 h-3.5" />
             <span>সব পড়া চিহ্নিত করুন</span>
@@ -86,10 +86,10 @@ export const NotificationsPage: React.FC = () => {
           <button
             key={tab.id}
             onClick={() => setActiveFilter(tab.id)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all cursor-pointer ${
               activeFilter === tab.id
                 ? 'bg-[#007A3D] text-white shadow-xs'
-                : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300'
+                : 'bg-white dark:bg-[#141f17] text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-[#27392c] hover:border-gray-300 dark:hover:border-emerald-700'
             }`}
           >
             {tab.label}
@@ -99,17 +99,17 @@ export const NotificationsPage: React.FC = () => {
 
       {/* Notifications List */}
       {filteredNotifs.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-gray-200 p-12 text-center space-y-3">
-          <div className="w-12 h-12 rounded-full bg-gray-50 text-gray-400 mx-auto flex items-center justify-center">
+        <div className="bg-white dark:bg-[#141f17] rounded-3xl border border-gray-200 dark:border-[#27392c] p-12 text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-gray-50 dark:bg-[#1a271e] text-gray-400 mx-auto flex items-center justify-center">
             <Bell className="w-6 h-6" />
           </div>
-          <h3 className="font-bold text-gray-800 text-base">কোনো নতুন বিজ্ঞপ্তি নেই</h3>
-          <p className="text-xs text-gray-500 max-w-sm mx-auto">
+          <h3 className="font-bold text-gray-800 dark:text-slate-100 text-base">কোনো নতুন বিজ্ঞপ্তি নেই</h3>
+          <p className="text-xs text-gray-500 dark:text-slate-400 max-w-sm mx-auto">
             আপনার সকল আপডেট এখানে প্রদর্শিত হবে।
           </p>
         </div>
       ) : (
-        <div className="bg-white rounded-3xl border border-gray-200 shadow-xs divide-y divide-gray-100 overflow-hidden">
+        <div className="bg-white dark:bg-[#141f17] rounded-3xl border border-gray-200 dark:border-[#27392c] shadow-xs divide-y divide-gray-100 dark:divide-[#27392c] overflow-hidden">
           {filteredNotifs.map((n) => (
             <div
               key={n.id}
@@ -118,21 +118,23 @@ export const NotificationsPage: React.FC = () => {
                 if (n.linkPage) navigateTo(n.linkPage);
               }}
               className={`p-4 flex gap-3.5 items-start cursor-pointer transition-colors ${
-                n.isRead ? 'bg-white hover:bg-gray-50' : 'bg-emerald-50/40 hover:bg-emerald-50/70'
+                n.isRead
+                  ? 'bg-white dark:bg-[#141f17] hover:bg-gray-50 dark:hover:bg-[#1a271e]'
+                  : 'bg-emerald-50/40 dark:bg-emerald-950/30 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/50'
               }`}
             >
-              <div className="p-2 rounded-xl bg-gray-100 shrink-0 mt-0.5">
+              <div className="p-2 rounded-xl bg-gray-100 dark:bg-[#1a271e] shrink-0 mt-0.5">
                 {getIcon(n.type)}
               </div>
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="font-bold text-xs text-gray-900 truncate">{n.title}</h4>
-                  <span className="text-[11px] text-gray-400 shrink-0">{n.timestamp}</span>
+                  <h4 className="font-bold text-xs text-gray-900 dark:text-slate-100 truncate">{n.title}</h4>
+                  <span className="text-[11px] text-gray-400 dark:text-slate-500 shrink-0">{n.timestamp}</span>
                 </div>
-                <p className="text-xs text-gray-600 mt-1 leading-relaxed">{n.message}</p>
+                <p className="text-xs text-gray-600 dark:text-slate-300 mt-1 leading-relaxed">{n.message}</p>
                 {n.linkPage && (
-                  <span className="text-[11px] text-[#007A3D] font-bold inline-flex items-center gap-1 mt-1.5 hover:underline">
+                  <span className="text-[11px] text-[#007A3D] dark:text-emerald-400 font-bold inline-flex items-center gap-1 mt-1.5 hover:underline">
                     <span>বিস্তারিত দেখুন</span>
                     <ExternalLink className="w-3 h-3" />
                   </span>
@@ -140,7 +142,7 @@ export const NotificationsPage: React.FC = () => {
               </div>
 
               {!n.isRead && (
-                <span className="w-2 h-2 rounded-full bg-[#007A3D] shrink-0 mt-2" />
+                <span className="w-2 h-2 rounded-full bg-[#007A3D] dark:bg-emerald-400 shrink-0 mt-2" />
               )}
             </div>
           ))}

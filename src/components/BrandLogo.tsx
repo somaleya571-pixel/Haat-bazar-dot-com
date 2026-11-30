@@ -33,7 +33,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     (websiteSettings && websiteSettings.logoUrl ? websiteSettings.logoUrl : null) ||
     '/assets/haat_bazar_official_logo.png';
 
-  const fallbackSrc = '/assets/aistudio/Bangladeshi_Marketplace_Grocery_Banner_af4d101b.png';
+  const fallbackSrc = '/assets/haat_bazar_logo.png';
 
   const getSizeClasses = () => {
     switch (size) {

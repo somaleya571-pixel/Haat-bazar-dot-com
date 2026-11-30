@@ -12,6 +12,7 @@ import {
   User,
   Sun,
   Moon,
+  Megaphone,
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { BrandLogo } from './BrandLogo';
@@ -36,6 +37,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
     searchQuery,
     setSearchQuery,
     officialContact,
+    websiteSettings,
   } = useShop();
 
   const [inputVal, setInputVal] = useState(searchQuery);
@@ -58,7 +60,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white border-b border-gray-200 shadow-xs">
+    <header className="sticky top-0 z-40 bg-white dark:bg-[#141f17] border-b border-gray-200 dark:border-[#27392c] shadow-xs transition-colors">
+      {/* 0. LIVE ANNOUNCEMENT BAR (Controlled from Admin Couriers & Delivery) */}
+      {websiteSettings.announcementActive && websiteSettings.announcementText?.trim() && (
+        <div className="bg-[#004f26] dark:bg-[#0b2a19] text-emerald-50 px-3 sm:px-6 py-1 text-[11px] font-semibold border-b border-emerald-700/40 flex items-center justify-center gap-2 text-center">
+          <Megaphone className="w-3.5 h-3.5 text-yellow-300 shrink-0" />
+          <span className="truncate">{websiteSettings.announcementText}</span>
+        </div>
+      )}
+
       {/* 1. TOP HOTLINE BAR */}
       <div className="bg-[#007A3D] text-white px-3 sm:px-6 py-1.5 text-xs font-medium flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -67,7 +77,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             className="flex items-center gap-1.5 hover:underline font-semibold focus:outline-hidden"
             title="কল করতে ক্লিক করুন"
           >
-            <Phone className="w-3.5 h-3.5 text-yellow-300 animate-pulse" />
+            <Phone className="w-3.5 h-3.5 text-yellow-300" />
             <span>
               {language === 'bn' ? 'হটলাইন:' : 'Hotline:'}{' '}
               <strong className="tabular-nums">
@@ -77,7 +87,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
           </a>
           <span className="hidden md:inline text-emerald-200">|</span>
           <span className="hidden md:inline text-emerald-100 tabular-nums">
-            {language === 'bn' ? toBengaliDigits(officialContact.supportHours) : '8:00 AM - 11:00 PM'}
+            {language === 'bn' ? toBengaliDigits(officialContact.supportHours) : officialContact.supportHours}
           </span>
         </div>
 
@@ -145,7 +155,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
                   ? '১,০০০+ নিত্যপ্রয়োজনীয় বাজার, টাটকা সবজি, মসলা খুঁজুন...'
                   : 'Search 1,000+ daily groceries, fresh produce, spices...'
               }
-              className="w-full pl-9 sm:pl-10 pr-20 sm:pr-24 py-1.5 sm:py-2 border-2 border-[#007A3D] rounded-full text-xs sm:text-sm focus:outline-hidden bg-gray-50/50 tabular-nums"
+              className="w-full pl-9 sm:pl-10 pr-20 sm:pr-24 py-1.5 sm:py-2 border-2 border-[#007A3D] rounded-full text-xs sm:text-sm focus:outline-hidden bg-gray-50/50 dark:bg-[#1a271e] text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-400 tabular-nums"
             />
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             {inputVal && (
@@ -203,7 +213,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
         </div>
 
         {/* ROW 2: Haat Bazar Logo on Left, Saved Items, Cart & Hamburger Menu on Right */}
-        <div className="flex items-center justify-between pt-1 border-t border-gray-100">
+        <div className="flex items-center justify-between pt-1 border-t border-gray-100 dark:border-[#27392c]">
           {/* Left: Replaceable Official Haat Bazar Logo */}
           <BrandLogo
             variant="header"
@@ -217,8 +227,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             {/* Saved Items Button */}
             <button
               onClick={() => navigateTo('saved-items')}
-              className={`p-2 rounded-full border border-gray-200 text-gray-700 hover:text-[#007A3D] hover:border-[#007A3D] relative transition-colors bg-white cursor-pointer ${
-                currentPage === 'saved-items' ? 'bg-emerald-50 text-[#007A3D] border-[#007A3D]' : ''
+              className={`p-2 rounded-full border border-gray-200 dark:border-[#27392c] text-gray-700 dark:text-slate-200 hover:text-[#007A3D] dark:hover:text-emerald-400 hover:border-[#007A3D] relative transition-colors bg-white dark:bg-[#1a271e] cursor-pointer ${
+                currentPage === 'saved-items' ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400 border-[#007A3D]' : ''
               }`}
               title={language === 'bn' ? 'সংরক্ষিত পণ্য (Saved Items)' : 'Saved Items'}
               aria-label="Saved Items"
@@ -234,8 +244,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             {/* Shopping Cart Button */}
             <button
               onClick={() => navigateTo('cart')}
-              className={`p-2 rounded-full border border-gray-200 text-gray-700 hover:text-[#007A3D] hover:border-[#007A3D] relative transition-colors bg-white cursor-pointer ${
-                currentPage === 'cart' ? 'bg-emerald-50 text-[#007A3D] border-[#007A3D]' : ''
+              className={`p-2 rounded-full border border-gray-200 dark:border-[#27392c] text-gray-700 dark:text-slate-200 hover:text-[#007A3D] dark:hover:text-emerald-400 hover:border-[#007A3D] relative transition-colors bg-white dark:bg-[#1a271e] cursor-pointer ${
+                currentPage === 'cart' ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#007A3D] dark:text-emerald-400 border-[#007A3D]' : ''
               }`}
               title="Shopping Cart"
               aria-label="Shopping Cart"
@@ -251,12 +261,14 @@ export const Header: React.FC<HeaderProps> = ({ onOpenDrawer }) => {
             {/* Three-Line Hamburger Menu Button (Moved to right side of header as requested) */}
             <button
               onClick={onOpenDrawer}
-              className="p-2 sm:px-3 sm:py-2 rounded-xl border border-gray-200 text-gray-800 hover:text-[#007A3D] hover:border-[#007A3D] hover:bg-emerald-50/60 transition-all bg-white shadow-2xs flex items-center gap-1.5 cursor-pointer"
+              className="p-2 sm:px-3 sm:py-2 rounded-xl border border-gray-200 dark:border-[#27392c] text-gray-800 dark:text-slate-100 hover:text-[#007A3D] dark:hover:text-emerald-400 hover:border-[#007A3D] hover:bg-emerald-50/60 dark:hover:bg-[#223227] transition-all bg-white dark:bg-[#1a271e] shadow-2xs flex items-center gap-1.5 cursor-pointer"
               title="মেনু (Navigation Menu)"
               aria-label="Navigation Menu"
             >
-              <Menu className="w-5 h-5 text-gray-900" />
-              <span className="hidden md:inline text-xs font-bold text-gray-800">মেনু</span>
+              <Menu className="w-5 h-5 text-gray-900 dark:text-slate-100" />
+              <span className="hidden md:inline text-xs font-bold text-gray-800 dark:text-slate-100">
+                {language === 'bn' ? 'মেনু' : 'Menu'}
+              </span>
             </button>
           </div>
         </div>

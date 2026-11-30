@@ -52,7 +52,7 @@ export const FormFooter: React.FC<FormFooterProps> = ({
         ) : (
           <div className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400">
             {isDirty ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold text-[11px] border border-amber-200 dark:border-amber-800 animate-pulse">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold text-[11px] border border-amber-200 dark:border-amber-800">
                 <Sparkles className="w-3 h-3" />
                 অসংরক্ষিত পরিবর্তন রয়েছে (Unsaved Changes)
               </span>
